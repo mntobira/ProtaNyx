@@ -1,0 +1,4 @@
+SESSION_SECRET=CHANGE_ME_LONG_RANDOM
+DEMO_MODE=1
+# 本番で使う固定のURL（https）。カレンダー購読URLなどに使われる。未設定のときは、開発用の一時URLをアプリに表示しない
+# PUBLIC_URL=https://example.com
