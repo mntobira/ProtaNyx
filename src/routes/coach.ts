@@ -10,8 +10,9 @@ import { makeDraft } from '../lib/drafts'
 import { monthApproved, nodesWithStars, streakOf } from '../lib/stats'
 import { cleanBranches, saveTree } from '../lib/tree'
 import { randomCode } from '../lib/crypto'
-import { askGemini, geminiReady } from '../lib/gemini'
-import { bundleOf, ensurePayments, getSetting, karteOf, leagueOf, mindmapOf, prepOf, prepText, qualityOf, riskBoard, runReminders, setSetting, stackOf, notifyComment, KPT_AXES } from '../lib/tools'
+import { pushTo } from '../lib/push'
+import { askGemini, askJson, geminiReady } from '../lib/gemini'
+import { createSurvey, surveysOf, note, bundleOf, ensurePayments, getSetting, karteOf, leagueOf, mindmapOf, prepOf, prepText, qualityOf, riskBoard, runReminders, setSetting, stackOf, notifyComment, KPT_AXES } from '../lib/tools'
 
 export const coach = new Hono<Env>()
 coach.use('*', requireRole('coach'))
@@ -90,8 +91,8 @@ coach.get('/clients/:id', async c => {
     })(),
   ])
   await run(db, "UPDATE messages SET is_read=1 WHERE user_id=? AND sender_role='client' AND is_read=0", id)
-  const { pass_hash, profile, ...pub } = cl
-  return c.json({ ok: true, client: { ...pub, profile: profile ? JSON.parse(profile) : null, planLabel: PLANS[cl.plan as keyof typeof PLANS].label, max: PLANS[cl.plan as keyof typeof PLANS].branches }, nodes, actions: acts, notes, streak, monthApproved: ma, chat, report })
+  const { pass_hash, profile, google_sub, ...pub } = cl
+  return c.json({ ok: true, client: { ...pub, google_linked: !!google_sub, profile: profile ? JSON.parse(profile) : null, planLabel: PLANS[cl.plan as keyof typeof PLANS].label, max: PLANS[cl.plan as keyof typeof PLANS].branches }, nodes, actions: acts, notes, streak, monthApproved: ma, chat, report })
 })
 coach.get('/clients/:id/log', async c => {
   const db = c.env.DB, id = Number(c.req.param('id')), cl = await own(db, id)
@@ -138,6 +139,18 @@ coach.put('/clients/:id/plan', async c => {
   if (!isPlan(b.plan)) return c.json({ ok: false, error: 'plan' }, 422)
   await run(db, 'UPDATE users SET plan=? WHERE id=?', b.plan, id); return c.json({ ok: true })
 })
+coach.put('/clients/:id/contract', async c => {
+  const db = c.env.DB, id = Number(c.req.param('id')), b = await body(c)
+  if (!(await own(db, id))) return c.json({ ok: false, error: 'not_found' }, 404)
+  const st = b.status === 'paused' ? 'paused' : 'active', em = str(b.email, 254).toLowerCase()
+  if (em && !/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(em)) return c.json({ ok: false, error: 'email' }, 422)
+  if (em && await one(db, "SELECT id FROM users WHERE id!=? AND (lower(contract_email)=? OR lower(email)=?)", id, em, em)) return c.json({ ok: false, error: 'exists' }, 409)
+  // メールを変えたら、前の Google との紐づけは外す（別のGoogleアカウントで入り直せるように）
+  const cur = await own(db, id)
+  const reset = (cur.contract_email || '') !== em ? ', google_sub=NULL' : ''
+  await run(db, `UPDATE users SET contract_status=?, contract_email=?${reset} WHERE id=?`, st, em || null, id)
+  return c.json({ ok: true })
+})
 coach.put('/clients/:id/note-comment', async c => {
   const db = c.env.DB, id = Number(c.req.param('id')), b = await body(c)
   if (!(await own(db, id)) || typeof b.week !== 'string') return c.json({ ok: false, error: 'not_found' }, 404)
@@ -154,7 +167,9 @@ coach.post('/clients/:id/chat', async c => {
   const db = c.env.DB, id = Number(c.req.param('id')), b = await body(c), text = str(b.body, 800)
   if (!(await own(db, id))) return c.json({ ok: false, error: 'not_found' }, 404)
   if (!text) return c.json({ ok: false, error: 'empty' }, 422)
-  await run(db, "INSERT INTO messages (user_id,sender_role,body) VALUES (?,'coach',?)", id, text); return c.json({ ok: true })
+  const r = await run(db, "INSERT INTO messages (user_id,sender_role,body) VALUES (?,'coach',?)", id, text)
+  try { await pushTo(c.env, id) } catch { /* 通知失敗は無視 */ }
+  return c.json({ ok: true, id: r.meta.last_row_id })
 })
 
 coach.get('/invites', async c => c.json({ ok: true, invites: await all(c.env.DB, 'SELECT i.code, i.plan, i.note, i.created_at, i.used_at, u.name AS used_name FROM invites i LEFT JOIN users u ON u.id=i.used_by ORDER BY i.created_at DESC LIMIT 100') }))
@@ -209,6 +224,33 @@ coach.get('/clients/:id/prep', async c => {
   const p = await prepOf(c.env.DB, Number(c.req.param('id')))
   return p ? c.json({ ok: true, prep: p, text: prepText(p) }) : c.json({ ok: false, error: 'not_found' }, 404)
 })
+// アンケート：履歴と回答を見る／コーチが自由に送る
+coach.get('/clients/:id/surveys', async c => c.json({ ok: true, surveys: await surveysOf(c.env.DB, Number(c.req.param('id'))) }))
+coach.post('/clients/:id/surveys', async c => {
+  const db = c.env.DB, id = Number(c.req.param('id')), b = await body(c)
+  const u = await one<any>(db, "SELECT id FROM users WHERE id=? AND role='client'", id)
+  if (!u) return c.json({ ok: false, error: 'not_found' }, 404)
+  const title = str(b.title, 40) || 'コーチからのアンケート'
+  const raw: any[] = Array.isArray(b.questions) ? b.questions.slice(0, 6) : []
+  const q = raw.map((x, i) => ({ id: 'q' + (i + 1), t: str(x && x.t, 80), type: x && x.type === 'scale' ? 'scale' as const : 'text' as const })).filter(x => x.t)
+  if (!q.length) return c.json({ ok: false, error: 'invalid', message: '質問を1つ以上入れてください' }, 422)
+  if (!(await limit(db, `sv:${c.get('user').id}`, 30, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
+  await createSurvey(db, id, 'ask', title, q, null)
+  await note(db, c.env, id, `ask:${Date.now()}`, `【アンケート】コーチから「${title}」が届きました。ホームから答えてください。`)
+  return c.json({ ok: true })
+})
+// 事前アンケートなどから「当日の流れ」の下書きをAIで作る（コーチが確認して使う）
+coach.post('/clients/:id/agenda', async c => {
+  const db = c.env.DB, id = Number(c.req.param('id'))
+  if (!geminiReady(c.env)) return c.json({ ok: false, error: 'no_key' }, 503)
+  if (!(await limit(db, `ai:${c.get('user').id}`, 30, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
+  const p = await prepOf(db, id); if (!p) return c.json({ ok: false, error: 'not_found' }, 404)
+  const pre = p.preSurvey ? p.preSurvey.rows.map((r: any) => `・${r.t} ${r.v ?? '（未記入）'}`).join('\n') : '（事前アンケートは未回答）'
+  const prompt = `あなたはコーチの準備を手伝う助手です。次の情報から、60分セッションの「当日の流れ」を5項目以内で提案してください。各項目は 時間（分）・見出し・ねらいを短い日本語で。本人の「話したいこと」を最優先にし、断定や診断はしないこと。\n\n${prepText(p)}\n\n■ 事前アンケートの回答\n${pre}`
+  const schema = { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { min: { type: 'INTEGER' }, title: { type: 'STRING' }, aim: { type: 'STRING' } }, required: ['min', 'title', 'aim'] } } }, required: ['items'] }
+  const r = await askJson<{ items: { min: number; title: string; aim: string }[] }>(c.env, prompt, schema, 900)
+  return r.ok ? c.json({ ok: true, items: r.value.items.slice(0, 6) }) : c.json({ ok: false, error: r.error }, 502)
+})
 coach.get('/clients/:id/bundle', async c => {
   const b = await bundleOf(c.env.DB, Number(c.req.param('id')))
   return b ? c.json({ ok: true, ...b }) : c.json({ ok: false, error: 'not_found' }, 404)
@@ -252,7 +294,7 @@ coach.get('/inbox', async c => {
 coach.get('/clients/:id/messages', async c => {
   const db = c.env.DB, id = Number(c.req.param('id')), cl = await own(db, id)
   if (!cl) return c.json({ ok: false, error: 'not_found' }, 404)
-  const msgs = await all(db, 'SELECT id, sender_role, body, auto, created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', id)
+  const msgs = await all(db, 'SELECT id, sender_role, body, auto, is_read, created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', id)
   await run(db, "UPDATE messages SET is_read=1 WHERE user_id=? AND sender_role='client' AND is_read=0", id)
   const risk = (await riskBoard(db)).find(r => r.id === id)
   return c.json({ ok: true, name: cl.name, plan: cl.plan, planChat: PLANS[cl.plan as keyof typeof PLANS].chat, messages: msgs.reverse(), nudge: risk?.nudge || '' })

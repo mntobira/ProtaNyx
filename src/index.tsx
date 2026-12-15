@@ -58,7 +58,8 @@ app.route('/api/c', client)
 app.route('/api/k', coach)
 
 app.notFound(c => (c.req.path.startsWith('/api/') ? c.json({ ok: false, error: 'not_found' }, 404) : c.redirect('/')))
-app.onError((e, c) => {
+app.onError((e: any, c) => {
+  if (e?.code === 'DB_NOT_CONFIGURED') return c.json({ ok: false, error: 'db_not_configured' }, 503)
   console.error(e)
   return c.json({ ok: false, error: 'server' }, 500)
 })

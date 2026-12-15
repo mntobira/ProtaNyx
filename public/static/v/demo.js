@@ -41,14 +41,14 @@
 
   /* ---------- 体験ユーザー（初期状態） ---------- */
   const LEVELS = [{ key: 'vision', label: '最終的な姿', hint: '最終的に目指す姿とその期限', max: 60, period: 'all' }, { key: 'mid', label: '中長期の姿', hint: '最終的な姿の手前で通過する姿', max: 80, period: 'all' }, { key: 'year', label: '今年の姿', hint: '今年の終わりの姿', max: 80, period: '' }, { key: 'month', label: '今月の姿', hint: '今月の終わりの姿', max: 80, period: '' }, { key: 'week', label: '今週の目標', hint: '今週進めること', max: 80, period: '' }];
-  const HINTS = [['お客様候補1人に近況をLINEで送る', '作品の写真を撮って、SNSに投稿する', '自己紹介の文章を100字で書く'], ['知人1人に30分の相談を申し込む', '交流会の予定を1件調べて申し込む', '会いたい人のリストを3人書き出す'], ['見積書のひな形を1枚つくる', '1週間の予定をカレンダーに入れる', '請求の流れを箇条書きで書く']];
+  const HINTS = [['英単語を20個、声に出して覚える', '英語のニュースを3分、聞く', '覚えた単語で1文を書く'], ['英語で自己紹介を声に出して読む', '覚えた表現を友だちに1つ使う', '今日の出来事を英語で3行書く'], ['毎日の学習時間をカレンダーに入れる', '単語帳をカバンに入れる', 'スマホの待ち受けを英単語にする']];
   const fresh = () => {
     const t = today();
     return {
-      acts: [], notes: {}, msgs: [{ id: 1, sender_role: 'coach', body: 'ようこそ。体験版では行動を決めて提出すると、コーチの承認までの流れを試せます。', created_at: new Date().toISOString() }], used: 0, nid: 100, session: null,
-      goal: '1年後に副業で月3万円の収入をつくる', due: addD(t, 365),
-      nodes: [{ id: 1, kind: 'goal', title: '', hint: null, pos: 0 }, { id: 2, kind: 'branch', title: '発信する', hint: '見せる・知らせる', pos: 0 }, { id: 3, kind: 'branch', title: '人に会う', hint: '話す・つながる', pos: 1 }, { id: 4, kind: 'branch', title: '仕組みをつくる', hint: '続く形にする', pos: 2 }],
-      items: [{ id: 1001, level: 'mid', title: '半年後に副業で最初の1件を受注する', due: addD(t, 180), parent_id: null }, { id: 1002, level: 'year', title: '今年は最初の顧客を3人つくる', due: t.slice(0, 4) + '-12-31', parent_id: 1001 }, { id: 1003, level: 'month', title: '今月は見込み客に3人会う', due: null, parent_id: 1002 }, { id: 1004, level: 'week', title: '今週は発信と連絡を始める', due: null, parent_id: 1003 }]
+      acts: [], notes: {}, msgs: [{ id: 1, sender_role: 'coach', body: 'ようこそ。体験版では、行動を決めて提出するところから承認までを試せます。', created_at: new Date().toISOString() }], used: 0, nid: 100, session: null,
+      goal: '1年後に英語で海外の友だちと話せるようになる', due: addD(t, 365),
+      nodes: [{ id: 1, kind: 'goal', title: '', hint: null, pos: 0 }, { id: 2, kind: 'branch', title: 'インプット', hint: '読む・聞く・覚える', pos: 0 }, { id: 3, kind: 'branch', title: 'アウトプット', hint: '話す・書く・解く', pos: 1 }, { id: 4, kind: 'branch', title: '続ける仕組み', hint: '時間と場所を決める', pos: 2 }],
+      items: [{ id: 1001, level: 'mid', title: '半年後に英語で5分間の自己紹介と会話ができる', due: addD(t, 180), parent_id: null }, { id: 1002, level: 'year', title: '今年は英語の勉強を週3回続ける', due: t.slice(0, 4) + '-12-31', parent_id: 1001 }, { id: 1003, level: 'month', title: '今月は英単語を200個覚える', due: null, parent_id: 1002 }, { id: 1004, level: 'week', title: '今週は毎日10分 英語に触れる', due: null, parent_id: 1003 }]
     };
   };
   let st = null;
@@ -78,11 +78,11 @@
     const mo = t.slice(0, 7);
     return ok({
       user: { id: 1, role: 'client', name: '体験ユーザー', email: '', plan: 'standard', planLabel: 'スタンダード', handle: 'ゲスト', onboarded: true },
-      plan: { key: 'standard', label: 'スタンダード', price: 4980, branches: 4, chat: 'limited', chatLimit: 10, app: true, sessions: 1 },
+      plan: { key: 'standard', label: 'スタンダード', price: 4980, branches: 4, chat: 'unlimited', chatLimit: 0, app: true, sessions: 1 },
       goal: s.goal, nodes, today: t, now: nowS(), dow: (new Date().getDay() + 6) % 7, weekStart: ws, weekEnd: we, nextWeek: addD(ws, 7), actions: acts,
       weekDone: wk.filter(a => a.status === 'approved').length, weekTotal: wk.length, stars: appr.length, month: { approved: appr.filter(a => a.done_at.slice(0, 7) === mo).length, target: 4, label: mo },
       streak: { weeks: strip[7].lit ? 1 : 0, strip, rescue: { available: false, used: false, target: null } }, noteDone: false, lastReview: null, session: s.session ? { at: s.session, meet: null, note: '' } : { at: null, meet: null, note: null },
-      chat: { mode: 'limited', limit: 10, used: s.used, left: 10 - s.used, unread: 0 }, nextWeekCount: acts.filter(a => a.week_start === addD(ws, 7)).length, survey: null, league: true, share: false, shareAsked: true, goalDue: s.due, taste: 8, pushReady: false
+      chat: { mode: 'unlimited', limit: 0, used: s.used, left: null, unread: 0 }, nextWeekCount: acts.filter(a => a.week_start === addD(ws, 7)).length, survey: null, league: true, share: false, shareAsked: true, goalDue: s.due, taste: 8, pushReady: false
     });
   };
   const hier = () => {
@@ -129,8 +129,11 @@
       }
     }
     if (p === '/c/chat') {
-      if (m === 'POST') { if (s.used >= 10) return ng('limit'); s.used++; const t = new Date().toISOString(); s.msgs.push({ id: ++s.nid, sender_role: 'client', body: b.body, created_at: t }, { id: ++s.nid, sender_role: 'coach', body: '（体験用の自動返信）メッセージを受け取りました。本番ではコーチが内容を確認して返信します。', created_at: t }); save(); return ok(); }
-      return ok({ messages: s.msgs, info: { mode: 'limited', limit: 10, used: s.used, left: 10 - s.used, unread: 0 } });
+      if (m === 'POST') { s.used++; const t = new Date().toISOString(); s.msgs.push({ id: ++s.nid, sender_role: 'client', body: b.body, is_read: 1, created_at: t }); save(); return ok({ id: s.nid }); }
+      s.msgs.forEach(x => { if (x.sender_role === 'coach') x.is_read = 1; });
+      const last = s.msgs[s.msgs.length - 1];
+      if (last && last.sender_role === 'client' && Date.now() - new Date(last.created_at).getTime() > 3500 && !last.replied) { last.replied = 1; s.msgs.push({ id: ++s.nid, sender_role: 'coach', body: '（体験用の自動返信）メッセージを受け取りました。本番では谷コーチが内容を確認して、あなたの言葉で返信します。', is_read: 0, created_at: new Date().toISOString() }); save(); }
+      return ok({ messages: s.msgs, info: { mode: 'unlimited', limit: 0, used: s.used, left: null, unread: 0 }, coach: '谷 涼介' });
     }
     if (p === '/c/notes') return ok({ notes: Object.keys(s.notes).map(w => Object.assign({ week_start: w }, s.notes[w])).filter(n => n.submitted_at) });
     if ((r = p.match(/^\/c\/notes\/(\d{4}-\d{2}-\d{2})$/))) {

@@ -1,9 +1,14 @@
-const V = 'protanyx-v8', SHELL = ['/static/v/v.css', '/static/v/core.js', '/static/v/art.js', '/static/v/map.js', '/static/v/logo-128.png']
+const V = 'protanyx-v19', SHELL = ['/static/v/v.css', '/static/v/fonts/fonts.css', '/static/v/fonts/zenkaku-400.woff2', '/static/v/fonts/zenkaku-700.woff2', '/static/v/fonts/shippori-700.woff2', '/static/v/fonts/cormorant-600.woff2', '/static/v/core.js', '/static/v/fx.js', '/static/v/app-fx.js', '/static/v/art.js', '/static/v/map.js', '/static/v/logo-128.png']
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())) })
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())) })
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url)
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return
+  if (e.request.mode === 'navigate') {
+    // 画面本体：つながるときは最新を取り、つながらないときは前回の画面を出す
+    e.respondWith(fetch(e.request).then(r => { if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); } return r }).catch(() => caches.match(e.request).then(m => m || caches.match('/'))))
+    return
+  }
   if (u.pathname.startsWith('/static/')) {
     e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); return r }).catch(() => caches.match(e.request)))
   }

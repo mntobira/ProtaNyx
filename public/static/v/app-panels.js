@@ -28,7 +28,7 @@
   const lvName = (H, k) => (H.levels.find(l => l.key === k) || {}).label || '';
 
   App.views.goals = () => {
-    Q.mount(root, App.shell('goals', h`${App.head('', '目標', '最終的な姿から今週の行動まで、つながりを確認・編集します。')}${skel('gl-box')}`));
+    Q.mount(root, App.shell('goals', h`${App.head('', '目標', '最終的な姿から今週の行動までのつながりを、見たり直したりできます。')}${skel('gl-box')}`));
     drawGoals();
   };
   const drawGoals = () => Q.get('/c/hierarchy').then(j => {
@@ -137,7 +137,7 @@
   App.acts.shareSheet = () => {
     const on = !!App.S.share;
     Q.sheet(() => h`<div class="sheet-h"><h3>進捗の公開</h3>${X()}</div>
-      <p class="lead" style="margin-bottom:12px">公開すると、同じく公開しているメンバーに次の情報だけが表示されます。</p>
+      <p class="lead" style="margin-bottom:12px">公開すると、同じく公開しているメンバーに次の情報だけが見えます。</p>
       <ul class="rs"><li>ニックネーム（実名は表示しません）</li><li>最終的な目標（短く要約した一文）</li><li>今週の取り組み分野</li></ul>
       <p class="mute" style="margin:12px 0">行動の内容、提出物、ノート、コーチとのやり取り、順位や回数は表示されません。公開しない場合、他のメンバーの情報も見られません。いつでも変更できます。</p>
       <div class="seg" role="group" aria-label="公開の設定"><button class="${on ? '' : 'on'}" data-do="shareSet" data-v="0">公開しない</button><button class="${on ? 'on' : ''}" data-do="shareSet" data-v="1">公開する</button></div>`);
@@ -171,7 +171,7 @@
   App.acts.install = () => {
     if (deferred) { deferred.prompt(); deferred.userChoice.finally(() => { deferred = null; }); return; }
     Q.sheet(() => h`<div class="sheet-h"><h3>ホーム画面に追加</h3>${X()}</div>
-      <ol class="steps">${isIos() ? h`<li>Safariで、このページを開きます。</li><li>下部の共有ボタン（□↑）を押します。</li><li>「ホーム画面に追加」を選びます。</li><li>ホーム画面のアイコンから起動します。</li>`
+      <ol class="steps">${isIos() ? h`<li>Safariでこのページを開きます。</li><li>下部の共有ボタン（□↑）を押します。</li><li>「ホーム画面に追加」を選びます。</li><li>ホーム画面のアイコンから起動します。</li>`
         : h`<li>ブラウザのメニュー（︙）を開きます。</li><li>「アプリをインストール」または「ホーム画面に追加」を選びます。</li><li>ホーム画面のアイコンから起動します。</li>`}</ol>
       <p class="mute" style="margin-top:12px">iPhoneは iOS 16.4 以降でホーム画面に追加したアプリのみ通知を受け取れます。</p>`);
   };
@@ -195,10 +195,10 @@
   const calDraw = j => {
     const box = $('#cal-box'); if (!box) return; if (!j.ok) return Q.mount(box, h`<p class="err">読み込めませんでした</p>`);
     Q.mount(box, h`<p class="lead" style="margin-bottom:12px">行動予定とセッションがカレンダーアプリに反映されます。反映までの時間はアプリにより異なり、数時間から1日ほどかかることがあります。日程の変更はこのアプリで行ってください。</p>
-      <div class="stack">${j.temp ? h`<div class="card tint" style="padding:14px"><p class="mute" style="margin:0">いまは開発用の仮のURLのため、購読の設定は表示していません。本番のURLで公開されると、ここから購読できます。</p></div>` : h`<a class="btn pri block" href="${j.google}" target="_blank" rel="noopener noreferrer">${raw(Q.ic.cal)} Googleカレンダーに追加</a>
+      <div class="stack">${j.temp ? h`<div class="card tint" style="padding:14px"><p class="mute" style="margin:0">いまは開発用の仮のURLのため、購読の設定は表示していません。本番のURLで公開されたら、ここから購読できます。</p></div>` : h`<a class="btn pri block" href="${j.google}" target="_blank" rel="noopener noreferrer">${raw(Q.ic.cal)} Googleカレンダーに追加</a>
         <a class="btn block" href="${j.webcal}">${raw(Q.ic.cal)} iPhone・Mac・Outlookで購読</a>
         <div class="card tint" style="padding:14px"><p class="f-label">購読URL（他のアプリ用）</p><p class="mono" id="cal-url">${j.https}</p><div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn sm" data-do="copyText" data-src="#cal-url">URLをコピー</button><button class="btn sm ghost" data-do="calReset">URLを再発行</button></div></div>
-        <p class="mute">URLを知っている人は予定を閲覧できます。他人に共有しないでください。再発行すると、以前のURLは無効になります。</p>`}
+        <p class="mute">URLを知っている人は予定を閲覧できます。他人に共有しないでください。再発行したら、前のURLは使えなくなります。</p>`}
         <a class="link" href="/api/c/calendar.ics" download="protanyx-week.ics">今週ぶんのファイルをダウンロード（反映は一度だけ）</a></div>`);
   };
   App.acts.calReset = () => { if (!confirm('URLを再発行します。以前のURLは使えなくなります。よろしいですか？')) return; Q.post('/c/calendar/link').then(j => { calDraw(j); if (j.ok) Q.toast('再発行しました'); }); };
@@ -213,7 +213,8 @@
     const row = (t, d, btn) => h`<div class="set-r"><div><b>${t}</b><p class="mute">${d}</p></div>${btn}</div>`;
     Q.mount(root, App.shell('set', h`${App.head('', '設定', S.user.name + 'さん・' + S.plan.label + 'プラン（月額 ¥' + S.plan.price.toLocaleString() + '）')}
       <div class="sec" style="margin-top:6px"><h2 class="h2">連携</h2></div>
-      <section class="card set">${row('カレンダー', '行動予定をカレンダーアプリに反映します（購読）。', h`<button class="btn sm pri" data-do="calOpen">設定</button>`)}
+      <section class="card set">${row('はじめのガイド', '目標と行動の決め方を4枚で見直せます。', h`<button class="btn sm" data-do="tour">見る</button>`)}
+        ${row('カレンダー', '行動予定をカレンダーアプリに反映します（購読）。', h`<button class="btn sm" data-do="calOpen">設定</button>`)}
         ${row('ホーム画面に追加', standalone() ? 'ホーム画面から起動しています。' : 'アプリとして起動でき、通知も受け取れます。', standalone() ? h`<span class="tag sun">設定済み</span>` : h`<button class="btn sm" data-do="install">手順を見る</button>`)}
         ${row('通知', perm === 'granted' ? 'この端末では通知が許可されています。' : '行動の30分前、ノートの期限、セッション前日と1時間前、コーチのコメントをお知らせします。', perm === 'granted' ? h`<span class="tag sun">許可済み</span>` : h`<button class="btn sm" data-do="pushOn">有効にする</button>`)}</section>
       <div class="sec"><h2 class="h2">プライバシー</h2></div>

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const A = (Q.art = {});
-  const INK = '#E9E6F4', BLU = '#FFD98A', SLT = '#8F96B6';
+  const INK = '#E9E6F4', BLU = '#FFC1D9', SLT = '#8F96B6';
   A.logo = () => '<img class="logo" src="/static/v/logo-128.png" width="30" height="30" alt="">';
   const wrap = d => `<svg viewBox="0 0 104 84" fill="none" stroke="${INK}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const E = {

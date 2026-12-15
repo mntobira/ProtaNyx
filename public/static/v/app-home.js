@@ -19,7 +19,7 @@
       <div><h3 class="act-t">${a.title}</h3>
         <p class="act-m"><span class="tag ${st[1]}">${st[0]}</span><span>${raw(Q.ic.clock)}${Q.at(a.scheduled_at)}・${a.minutes}分</span><span>${raw(Q.ic.pin)}${a.place}</span>
           ${a.node_title ? h`<span class="tag sun">${a.node_title}</span>` : ''}${a.resched ? h`<span class="tag">日程変更 ${a.resched}回</span>` : ''}${late ? h`<span class="tag coral">予定時刻を過ぎています</span>` : ''}</p>
-        ${a.status === 'submitted' ? h`<p class="act-note sea">提出済みです。コーチが確認すると、結果がここに表示されます。</p>` : ''}
+        ${a.status === 'submitted' ? h`<p class="act-note sea">提出済みです。コーチが確認したら、結果がここに出ます。</p>` : ''}
         ${a.status === 'approved' && a.review_comment ? h`<p class="act-note"><b class="cm-h">コーチのコメント</b>${a.review_comment}</p>` : ''}
         ${a.status === 'returned' ? h`<p class="act-note rose"><b class="cm-h">差し戻し</b>${a.review_comment || '内容を修正して、再提出してください。'}</p>` : ''}
         ${open(a) && !opt.readonly ? h`<div class="act-btns">
@@ -58,7 +58,7 @@
 
 
   /* ホーム：他のページと同じ左サイドバー。右は「道具の列」＋地図。道具の列は通常の流れに置き、地図に重ねない */
-  const HP = { h: 224, dock: 66 };
+  const HP = { h: 150, dock: 66, top: 64 };
   const legend = () => h`<p class="legend" aria-label="旗の見方（地図と今週の欄で共通）"><span>${raw(Q.flagSvg('ok'))}承認</span><span>${raw(Q.flagSvg('wt'))}確認待ち</span><span>${raw(Q.flagSvg('pl'))}予定</span></p>`;
   App.homeShell = (S, inner) => {
     const chat = S.chat && S.chat.mode !== 'none', unread = chat && S.chat.unread;
@@ -68,7 +68,7 @@
       <div class="hm-main">
         <header class="hm-top">${legend()}
           <div class="hm-tools"><div class="seg mode" role="tablist" aria-label="表示の切り替え"><button role="tab" aria-selected="${App.mapMode === 'route'}" class="${App.mapMode === 'route' ? 'on' : ''}" data-do="mapMode" data-m="route">${raw(Q.ic.map)} 航海図</button><button role="tab" aria-selected="${App.mapMode === 'tree'}" class="${App.mapMode === 'tree' ? 'on' : ''}" data-do="mapMode" data-m="tree">${raw(Q.ic.flag)} 目標の島</button></div>
-            <button class="btn sm" data-do="mapStory">${raw(Q.ic.book)}<span>航海の記録</span></button><button class="btn sm pri hm-add" data-do="addAction">${raw(Q.ic.plus)}<span>行動を決める</span></button></div></header>
+            <button class="btn sm help" data-do="tour" aria-label="はじめのガイドを見る" title="はじめのガイド">？</button><button class="btn sm story" data-do="mapStory" aria-label="航海の記録">${raw(Q.ic.book)}<span class="lb">航海の記録</span></button><button class="btn sm pri hm-add" data-do="addAction">${raw(Q.ic.plus)}<span>行動を決める</span></button></div></header>
         <div class="hm-stage">
           <div class="hm-map" id="hm-map" role="region" aria-label="航海図"><div class="skel mapskel"></div></div>
           <aside class="hm-panel" id="hm-panel" aria-label="今日の行動">
@@ -88,15 +88,15 @@
     }
     box.classList.remove('tree');
     const W = box.clientWidth || innerWidth, H = box.clientHeight || innerHeight;
-    const safeB = pc ? 0 : HP.h + HP.dock + 14;
-    Q.mount(box, raw(Q.map.render({ goal: S.goal, nodes: S.nodes, acts: S.actions, W, H, pad: padL, safeB, safeT: 0, week: { done: S.weekDone, total: S.weekTotal }, interactive: true })));
+    const bt = box.getBoundingClientRect().top, safeB = pc ? 0 : Math.max(0, Math.round(bt + H - panel.getBoundingClientRect().top)) + 6;
+    Q.mount(box, raw(Q.map.render({ goal: S.goal, nodes: S.nodes, acts: S.actions, W, H, pad: padL, safeB, safeT: pc ? 0 : HP.top, week: { done: S.weekDone, total: S.weekTotal }, interactive: true })));
   };
   let rsT = 0; window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (document.body.classList.contains('hm') && $('#hm-map') && App.mapMode !== 'tree') App.drawHomeMap(); }, 200); });
 
   App.views.home = () => {
     const S = App.S, wk = S.actions.filter(a => a.week_start === S.weekStart), nx = S.actions.filter(a => a.week_start === S.nextWeek);
     const todayLeft = wk.filter(a => a.scheduled_at.slice(0, 10) === S.today && open(a)).length;
-    const line = !S.weekTotal ? '今週の行動が未登録です。' : S.weekDone === S.weekTotal ? '今週の予定はすべて承認されました。' : todayLeft ? `本日の予定はあと${todayLeft}件です。` : `今週の承認まで、あと${S.weekTotal - S.weekDone}件です。`;
+    const line = !S.weekTotal ? '今週の行動が未登録です。' : S.weekDone === S.weekTotal ? '今週の予定はすべて承認されました。' : todayLeft ? `本日の予定はあと${todayLeft}件です。` : `今週の承認まで あと${S.weekTotal - S.weekDone}件です。`;
     const noteDue = S.dow >= 5 && !S.noteDone, st = S.streak, mp = S.month.approved;
     const mark = a => a.status === 'approved' ? ['ok', '承認'] : a.status === 'submitted' ? ['wt', '確認待ち'] : ['pl', '予定'];
     const wkcols = [0, 1, 2, 3, 4, 5, 6].map(i => {
@@ -108,9 +108,10 @@
       ${nextCard(S)}
       <p class="goalline"><span>最終的な姿</span>${S.goal}${S.goalDue ? h`<small>（期限 ${S.goalDue.replace(/-/g, '/')}）</small>` : ''}</p>
       <div class="heado"><p class="eyebrow">${Q.md(S.weekStart)} 〜 ${Q.md(S.weekEnd)}</p><h2 class="big">${line}</h2></div>
-      <div class="wk" role="list" aria-label="今週">${wkcols}</div>
+      <div class="wk" role="list" aria-label="今週">${wkcols}</div><div class="lg-sp">${legend()}</div>
       <div class="hp-cols"><div>
-      ${S.survey ? h`<button class="banner" data-do="survey"><span><b>セッション後アンケート（約1分）</b><br><span class="mute">次回の準備に使用します。</span></span>${raw(Q.ic.arrow)}</button>` : ''}
+      ${(S.surveys || []).map(x => h`<button class="banner" data-do="svAns" data-id="${x.id}"><span><b>${x.title}（約1分）</b><br><span class="mute">${x.kind === 'pre' ? (x.session_at ? Q.at(x.session_at) + ' のセッションの準備に使います。' : '準備に使います。') : x.kind === 'post' ? '次回の準備に使います。' : 'コーチからの質問です。'}</span></span>${raw(Q.ic.arrow)}</button>`)}
+      ${S.survey && !(S.surveys || []).some(x => x.kind === 'post') ? h`<button class="banner" data-do="survey"><span><b>セッション後アンケート（約1分）</b><br><span class="mute">次回の準備に使用します。</span></span>${raw(Q.ic.arrow)}</button>` : ''}
       ${S.session && S.session.at ? h`<section class="card sea" style="margin-top:16px"><div class="row sb wrap"><div><p class="eyebrow">次回のセッション</p><p style="font-size:17px;font-weight:700;margin-top:4px">${Q.at(S.session.at)}</p>${S.session.note ? h`<p class="mute">${S.session.note}</p>` : ''}</div><div class="row">${S.session.meet ? h`<a class="btn ink sm" href="${S.session.meet}" target="_blank" rel="noopener noreferrer">オンラインで参加</a>` : ''}<button class="btn sm" data-do="book">日程を変更</button></div></div></section>`
         : h`<button class="banner" data-do="book"><span><b>次回セッションを予約</b><br><span class="mute">空き日時から選べます。</span></span>${raw(Q.ic.arrow)}</button>`}
       ${noteDue ? h`<a class="card sun lrow" href="#/note/${S.weekStart}" style="margin-top:14px"><span><b>今週の週のノートを書いてください</b><br><span class="mute">日曜日が提出の目安です。提出内容から下書きを作成してあります。</span></span>${raw(Q.ic.arrow)}</a>` : ''}
@@ -154,6 +155,28 @@
     });
   };
 
+  /* 届いたアンケート（事前・事後・コーチから） */
+  App.acts.svAns = el => {
+    const sv = (App.S.surveys || []).find(x => x.id === +el.dataset.id); if (!sv) return;
+    const v = {};
+    Q.sheet(() => h`<div class="sheet-h"><h3>${sv.title}</h3>${X()}</div><p class="mute" style="margin-bottom:14px">${sv.kind === 'pre' ? '約1分で終わります。空欄でも進めます（点数の質問だけ必須）。' : '約1分で終わります。'}</p>
+      <form id="sa-f" class="stack survey" novalidate>
+        ${sv.questions.map(q => q.type === 'scale' ? h`<div><span class="f-label">${q.t}</span><div class="scale" data-k="${q.id}">${[1, 2, 3, 4, 5].map(n => h`<button type="button" data-v="${n}">${n}</button>`)}</div><div class="sv-lab"><span>1：低い</span><span>5：高い</span></div></div>`
+          : h`<label class="f"><span>${q.t}</span><textarea class="in" name="${q.id}" rows="2" maxlength="300"></textarea></label>`)}
+        <p class="err" id="sa-err"></p><button class="btn pri block" type="submit">送信する</button></form>`);
+    const f = $('#sa-f');
+    f.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; const p = b.parentNode; v[p.dataset.k] = +b.dataset.v; $$('button', p).forEach(x => x.classList.toggle('on', x === b)); });
+    f.addEventListener('submit', e => {
+      e.preventDefault(); const er = $('#sa-err'), btn = $('button[type=submit]', f), out = {};
+      for (const q of sv.questions) { if (q.type === 'scale') { if (!v[q.id]) { er.textContent = '点数の質問に1〜5で答えてください'; return; } out[q.id] = v[q.id]; } else out[q.id] = f.elements[q.id].value.trim(); }
+      Q.busy(btn, true);
+      Q.post('/c/sv/' + sv.id, out).then(j => {
+        if (!j.ok) { Q.busy(btn, false); er.textContent = Q.errMsg(j); return; }
+        Q.closeSheets(); Q.toast('送信しました。ありがとうございます'); App.reload();
+      });
+    });
+  };
+
   /* セッションの予約 */
   App.acts.book = () => {
     Q.sheet(() => h`<div class="sheet-h"><h3>セッションの日程</h3>${X()}</div><div id="bk-box"><div class="skel"></div></div>`);
@@ -180,7 +203,7 @@
   App.acts.reschedAct = el => {
     Q.closeSheets(); const id = el.dataset.id, S = App.S, now = S.now, tonight = S.today + 'T22:00' > now;
     Q.sheet(() => h`<div class="sheet-h"><h3>日程を変更</h3>${X()}</div>
-      <p class="lead" style="margin-bottom:16px">変更すると、カレンダーの購読にも反映されます。</p>
+      <p class="lead" style="margin-bottom:16px">変更したら、カレンダーの購読にも反映されます。</p>
       <div class="stack">${tonight ? h`<button class="btn pri block" data-do="rsGo" data-id="${id}" data-mode="tonight">今日の22時に変更</button>` : ''}
         <button class="btn ${tonight ? '' : 'pri '}block" data-do="rsGo" data-id="${id}" data-mode="tomorrow">明日の8時に変更</button>
         <div class="card tint" style="padding:14px"><label class="f"><span>日時を指定する</span><input class="in" type="datetime-local" id="rs-at" min="${now}" value="${Q.addDays(S.today, 1)}T12:00"></label>
@@ -220,74 +243,92 @@
       Q.busy(btn, true);
       Q.post('/c/actions/' + id + '/submit', { text: t, url: u, image: img }).then(j => {
         if (!j.ok) { Q.busy(btn, false); err.textContent = Q.errMsg(j, { url: 'URLの形式を確認してください', image: '写真を処理できませんでした', empty: 'どれか1つ入れてください', state: 'すでに提出済みです' }); return; }
-        const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top);
+        const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top); Q.fx.flash(r.left + r.width / 2, r.top); setTimeout(() => Q.fx.lanterns(4), 1500);
         const sh = $('.sheet');
-        Q.mount(sh, h`<div class="sheet-h"><h3>提出しました</h3>${X()}</div><p class="lead">状態は「確認待ち」です。コーチが確認して、承認または差し戻しをします。結果はホームと通知でお知らせします。</p><button class="btn pri block" style="margin-top:18px" data-do="closeSheet">閉じる</button>`);
-        $('[data-x]', sh).onclick = Q.closeSheets; App.reload();
+        Q.mount(sh, h`<div class="sheet-h"><h3>提出しました</h3>${X()}</div>${raw(Q.fx ? Q.fx.sea('島に着きました') : '')}<p class="lead">状態は「確認待ち」です。コーチが確認して、承認または差し戻しをします。結果はホームと通知でお知らせします。</p><button class="btn pri block" style="margin-top:18px" data-do="closeSheet">閉じる</button>`);
+        $('[data-x]', sh).onclick = Q.closeSheets; if (Q.fx && Q.fx.arrive) Q.fx.arrive(sh); App.reload();
       });
     });
   };
 
-  /* 行動を決める（目標への紐づけ・島の選択・入力チェック） */
+  /* 行動を決める：必須は「やること」と「いつ」の2つだけ。時間・場所・目標・島は初期値つきで、あとから変えられる */
   const PLACES = ['自宅', 'カフェ', '職場', '移動中', '屋外'], MINS = [10, 15, 20, 30, 45, 60];
   const LV = { week: '今週', month: '今月', year: '今年', mid: '中長期' };
+  const grams = s => { const t = String(s || '').replace(/[\s、。,.\-・「」（）()]/g, ''), o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o; };
+  const overlap = (a, b) => { const g = grams(a); let n = 0; for (const x of grams(b)) if (g.has(x)) n++; return n; };
   function openAdd(pre) {
     pre = pre || {};
     Q.get('/c/hierarchy').then(hj => {
       const H = hj.ok ? hj : { items: [] }; App.H = hj.ok ? hj : App.H;
-      const S = App.S, st = { node: null, min: 20, place: '自宅', goal: pre.goal ? String(pre.goal) : '' }, branches = S.nodes.filter(n => n.kind === 'branch'), now = S.now, quick = [], t = S.today, nx = Q.addDays(t, 1);
-      const gl = ['week', 'month', 'year', 'mid'].flatMap(k => H.items.filter(i => i.level === k));
-      if (t + 'T21:00' > now) quick.push(['今夜 21:00', t + 'T21:00']);
-      quick.push(['明日 朝8:00', nx + 'T08:00'], ['明日 夜20:00', nx + 'T20:00']);
-      const sat = Q.addDays(S.weekStart, 5); if (sat > nx) quick.push(['土曜 10:00', sat + 'T10:00']);
-      quick.push(['来週月曜 8:00', Q.addDays(S.weekStart, 7) + 'T08:00']);
+      const S = App.S, branches = S.nodes.filter(n => n.kind === 'branch'), gl = ['week', 'month', 'year', 'mid'].flatMap(k => H.items.filter(i => i.level === k));
+      const quick = Q.fx.quick(S);
+      const defGoal = pre.goal ? String(pre.goal) : (gl[0] ? String(gl[0].id) : '');
+      const st = { node: pre.node || (branches[0] ? branches[0].id : null), manual: !!pre.node, min: 20, place: '自宅', goal: defGoal };
+      const nodeName = () => { const n = branches.find(b => b.id === st.node); return n ? n.title : ''; };
+      const sumText = () => `${st.min}分・${st.place}${nodeName() ? '・島「' + nodeName() + '」' : ''}`;
       Q.sheet(() => h`<div class="sheet-h"><h3>行動を決める</h3>${X()}</div>
-      <form class="stack" id="ad-f" novalidate>
-        <label class="f"><span>どの目標のための行動ですか？</span><select class="in" id="ad-goal"><option value="">${gl.length ? '選んでください' : '（目標が未登録です）'}</option>${gl.map(i => h`<option value="${i.id}"${String(i.id) === st.goal ? ' selected' : ''}>${LV[i.level]}｜${i.title}</option>`)}</select></label>
-        <div><span class="f-label">どのテーマ（島）？</span><div class="chips" id="ad-nodes">${branches.map(b => h`<button type="button" class="chip" data-n="${b.id}">${b.title}</button>`)}</div><div id="ad-hints" class="chips" style="margin-top:10px"></div></div>
-        <label class="f"><span>やること（動詞で終える）</span><textarea class="in" id="ad-title" maxlength="80" rows="2" placeholder="例）お客様1人に近況をLINEで送る" autofocus></textarea></label>
+      <p class="ad-lead">決めるのは<b>2つだけ</b>。ほかは あとから変えられます。</p>
+      <form class="stack ad" id="ad-f" novalidate>
+        <label class="f"><span><i class="num-b">1</i>何をする？<em class="req">必須</em></span><textarea class="in" id="ad-title" maxlength="80" rows="2" placeholder="例）${Q.fx.exNow()}" autofocus></textarea></label>
+        <div class="ad-st" id="ad-st" aria-label="迷ったときの例"><small>迷ったら、これでも</small><div class="chips" id="ad-hints">${Q.fx.STARTERS.slice(0, 3).map(x => h`<button type="button" class="chip hint" data-t="${x}">${x}</button>`)}</div></div>
+        <p class="ad-rule">「考える」「頑張る」は確認できないので使えません。「〜を書く」「〜を送る」のように終わったと分かる動詞で。</p>
         <div id="ad-judge" aria-live="polite"></div>
-        <div><span class="f-label">所要時間</span><div class="chips" id="ad-min">${MINS.map(m => h`<button type="button" class="chip${st.min === m ? ' on' : ''}" data-m="${m}">${m}分</button>`)}</div></div>
-        <div><span class="f-label">場所</span><div class="chips" id="ad-place">${PLACES.map(p => h`<button type="button" class="chip${st.place === p ? ' on' : ''}" data-p="${p}">${p}</button>`)}</div></div>
-        <div><span class="f-label">実行する日時</span><div class="chips" id="ad-quick">${quick.map(q => h`<button type="button" class="chip" data-at="${q[1]}">${q[0]}</button>`)}</div>
-          <input class="in" type="datetime-local" id="ad-at" min="${now}" style="margin-top:10px" aria-label="実行日時"></div>
-        <p class="err" id="ad-err"></p><button class="btn pri block" type="submit">この行動に決める</button></form>`);
+        <div><span class="f-label"><i class="num-b">2</i>いつやる？<em class="req">必須</em></span><div class="chips" id="ad-quick">${quick.map(q => h`<button type="button" class="chip" data-at="${q[1]}">${q[0]}</button>`)}<button type="button" class="chip" id="ad-other">ほかの日時</button></div>
+          <input class="in" type="datetime-local" id="ad-at" min="${S.now}" style="margin-top:10px" aria-label="実行日時" hidden></div>
+        <div class="ad-more"><button type="button" class="ad-sum" id="ad-sum" aria-expanded="false" aria-controls="ad-det"><span><small>初期値（変えなくてOK）</small><b id="ad-sumt">${sumText()}</b></span><span class="ad-chg">変える</span></button>
+          <div id="ad-det" class="ad-det" hidden>
+            <div><span class="f-label">所要時間</span><div class="chips" id="ad-min">${MINS.map(m => h`<button type="button" class="chip${st.min === m ? ' on' : ''}" data-m="${m}">${m}分</button>`)}</div></div>
+            <div><span class="f-label">場所</span><div class="chips" id="ad-place">${PLACES.map(p => h`<button type="button" class="chip${st.place === p ? ' on' : ''}" data-p="${p}">${p}</button>`)}</div></div>
+            ${branches.length ? h`<div><span class="f-label">島（テーマ）<small class="mute"> 書いた内容から自動で選びます</small></span><div class="chips" id="ad-nodes">${branches.map(b => h`<button type="button" class="chip${st.node === b.id ? ' on' : ''}" data-n="${b.id}">${b.title}</button>`)}</div></div>` : ''}
+            ${gl.length ? h`<label class="f"><span>どの目標のため？</span><select class="in" id="ad-goal"><option value="">選ばない</option>${gl.map(i => h`<option value="${i.id}"${String(i.id) === st.goal ? ' selected' : ''}>${LV[i.level]}｜${i.title}</option>`)}</select></label>` : ''}
+          </div></div>
+        <p class="err" id="ad-err" role="alert"></p>
+        <button class="btn pri block go" type="submit">${raw(Q.ic.sail)} 決めて、出航する</button>
+        <p class="assure">${raw(Q.ic.cal)}<span>決めたら、カレンダーに追加できます。開始の30分前にお知らせします。</span></p></form>`);
       const f = $('#ad-f'), title = $('#ad-title'), jEl = $('#ad-judge'), err = $('#ad-err'); let timer = null;
-      const pick = (sel, attr, cb) => $(sel).addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; $$('.chip', $(sel)).forEach(c => c.classList.toggle('on', c === b)); cb(b.dataset[attr]); });
+      const refreshSum = () => { $('#ad-sumt').textContent = sumText(); };
+      const pick = (sel, attr, cb) => { const el = $(sel); if (el) el.addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; $$('.chip', el).forEach(c => c.classList.toggle('on', c === b)); cb(b.dataset[attr]); refreshSum(); }); };
       pick('#ad-min', 'm', v => { st.min = +v; }); pick('#ad-place', 'p', v => { st.place = v; });
-      $('#ad-goal').addEventListener('change', e => { st.goal = e.target.value; judgeNow(); });
-      $('#ad-quick').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { $('#ad-at').value = b.dataset.at; $$('.chip', $('#ad-quick')).forEach(c => c.classList.toggle('on', c === b)); } });
-      $('#ad-nodes').addEventListener('click', e => {
-        const b = e.target.closest('.chip'); if (!b) return; const id = +b.dataset.n, on = st.node !== id; st.node = on ? id : null;
-        $$('.chip', $('#ad-nodes')).forEach(c => c.classList.toggle('on', on && c === b));
-        const hb = $('#ad-hints'); hb.innerHTML = ''; judgeNow();
-        if (on) Q.get('/c/hints/' + id).then(j => { if (j.ok) Q.mount(hb, h`${j.hints.map(x => h`<button type="button" class="chip hint" data-t="${x}">${x}</button>`)}`); });
+      pick('#ad-nodes', 'n', v => { st.node = +v; st.manual = true; judgeNow(); });
+      const g = $('#ad-goal'); if (g) g.addEventListener('change', e => { st.goal = e.target.value; judgeNow(); });
+      $('#ad-sum').addEventListener('click', () => { const d = $('#ad-det'), open = d.hidden; d.hidden = !open; $('#ad-sum').setAttribute('aria-expanded', String(open)); $('.ad-chg', f).textContent = open ? '閉じる' : '変える'; });
+      const at = $('#ad-at');
+      $('#ad-quick').addEventListener('click', e => {
+        const b = e.target.closest('.chip'); if (!b) return;
+        $$('.chip', $('#ad-quick')).forEach(c => c.classList.toggle('on', c === b));
+        if (b.id === 'ad-other') { at.hidden = false; at.value = ''; at.focus(); } else { at.hidden = true; at.value = b.dataset.at; }
       });
-      $('#ad-hints').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { title.value = b.dataset.t; judgeNow(); title.focus(); } });
+      /* 書いた内容に近い島を自動で選ぶ（手で選んだら、それを優先） */
+      const infer = v => {
+        if (st.manual || !branches.length) return;
+        let best = null, bs = 0; branches.forEach(b => { const sc = overlap(v, b.title + (b.hint || '')); if (sc > bs) { bs = sc; best = b.id; } });
+        if (best && best !== st.node) { st.node = best; $$('#ad-nodes .chip').forEach(c => c.classList.toggle('on', +c.dataset.n === best)); refreshSum(); }
+      };
+      $('#ad-hints').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { title.focus(); infer(b.dataset.t); Q.fx.type(title, b.dataset.t, judgeNow); } });
       const showJudge = j => {
         if (!j) { jEl.innerHTML = ''; return; }
         Q.mount(jEl, h`<div class="judge ${j.level}">${j.reason}${j.suggestion ? h`<button type="button" data-sg="${j.suggestion}">「${j.suggestion}」に書き換える</button>` : ''}</div>`);
       };
-      jEl.addEventListener('click', e => { const b = e.target.closest('[data-sg]'); if (b) { title.value = b.dataset.sg; judgeNow(); } });
+      jEl.addEventListener('click', e => { const b = e.target.closest('[data-sg]'); if (b) Q.fx.type(title, b.dataset.sg, judgeNow); });
       const judgeNow = () => { const v = title.value.trim(); if (v.length < 4) return showJudge(null); Q.post('/c/judge', { text: v, goal_id: st.goal || null, node_id: st.node }).then(j => { if (j.ok && title.value.trim() === v) showJudge(j); }); };
-      title.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(judgeNow, 350); });
-      if (pre.node) { const nb = $('[data-n="' + pre.node + '"]'); if (nb) nb.click(); }
+      title.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { infer(title.value); judgeNow(); }, 350); });
+      if (st.node) Q.get('/c/hints/' + st.node).then(j => { if (j.ok && j.hints && j.hints.length && !title.value) Q.mount($('#ad-hints'), h`${j.hints.slice(0, 2).concat(Q.fx.STARTERS.slice(0, 1)).map(x => h`<button type="button" class="chip hint" data-t="${x}">${x}</button>`)}`); });
       f.addEventListener('submit', e => {
-        e.preventDefault(); err.textContent = ''; const btn = $('button[type=submit]', f), v = title.value.trim(), at = $('#ad-at').value;
-        if (gl.length && !st.goal) return (err.textContent = '目標を選んでください');
-        if (v.length < 4) return (err.textContent = 'やることを書いてください');
-        if (!at) return (err.textContent = '実行する日時を決めてください');
+        e.preventDefault(); err.textContent = ''; const btn = $('button[type=submit]', f), v = title.value.trim(), when = at.value;
+        if (v.length < 4) { title.focus(); return (err.textContent = '「何をするか」を書いてください'); }
+        if (!when) return (err.textContent = '「いつやるか」を選んでください');
         Q.busy(btn, true);
-        Q.post('/c/actions', { title: v, minutes: st.min, place: st.place, scheduled_at: at, node_id: st.node, goal_id: st.goal || null }).then(j => {
+        Q.post('/c/actions', { title: v, minutes: st.min, place: st.place, scheduled_at: when, node_id: st.node, goal_id: st.goal || null }).then(j => {
           Q.busy(btn, false);
-          if (!j.ok) { if (j.judge) showJudge(j.judge); err.textContent = Q.errMsg(j, { vague: '「何をするか」が分かる書き方にしてください', when: '2週間以内の、未来の日時を選んでください', too_many: '1週間の行動は7件までです', place: '場所を選んでください', title: 'やることを書いてください' }); return; }
-          const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top);
-          Q.mount($('.sheet'), h`<div class="sheet-h"><h3>登録しました</h3>${X()}</div>
-          <div class="card sun"><p style="font-size:16px;font-weight:700">${v}</p><p class="mute" style="margin-top:6px">${Q.at(at)}・${st.min}分・${st.place}</p></div>
-          <p class="lead" style="margin:16px 0">開始の30分前にアプリ内のメッセージでお知らせします。カレンダーにも追加できます。</p>
+          if (!j.ok) { if (j.judge) showJudge(j.judge); err.textContent = Q.errMsg(j, { vague: '「何をするか」が分かる書き方にしてください', when: '2週間以内の未来の日時を選んでください', too_many: '1週間の行動は7件までです', place: '場所を選んでください', title: 'やることを書いてください' }); return; }
+          const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top); Q.fx.flash(r.left + r.width / 2, r.top); setTimeout(() => Q.fx.lanterns(4), 1500);
+          Q.mount($('.sheet'), h`<div class="sheet-h"><h3>出航しました</h3>${X()}</div>
+          ${raw(Q.fx.sea('いってらっしゃい'))}
+          <div class="card sun"><p style="font-size:16px;font-weight:700">${v}</p><p class="mute" style="margin-top:6px">${Q.at(when)}・${st.min}分・${st.place}</p></div>
+          <ol class="flow"><li><b>時間になったら</b>30分前にお知らせします</li><li><b>やったら</b>ホームの「完了を提出」で一言か写真を出します</li><li><b>承認されたら</b>島に星がひとつ灯ります</li></ol>
           <div class="stack"><a class="btn pri block" href="/api/c/actions/${j.id}/ics" download="protanyx-action.ics">${raw(Q.ic.cal)} カレンダーに追加</a>
           <button class="btn block" data-do="addAction">もう1件決める</button><button class="btn ghost block" data-do="closeSheet">閉じる</button></div>`);
-          $('.sheet [data-x]').onclick = Q.closeSheets; App.reload();
+          $('.sheet [data-x]').onclick = Q.closeSheets; const sea = $('.sheet .sea'); if (sea) requestAnimationFrame(() => sea.classList.add('go')); App.reload();
         });
       });
     });

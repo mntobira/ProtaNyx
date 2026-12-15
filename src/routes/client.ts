@@ -12,10 +12,10 @@ import { cleanBranches, ownsNode, saveTree } from '../lib/tree'
 import { hashPassword, verifyPassword } from '../lib/crypto'
 import { publicUser } from './auth'
 import { composeLog } from '../lib/journal'
-import { leagueOf, runReminders } from '../lib/tools'
+import { answerSurvey, leagueOf, pendingSurveys, runReminders } from '../lib/tools'
 const MIN_PEERS = 5
 import { TASTE, cleanTaste, tasteOf } from '../lib/taste'
-import { pushReady } from '../lib/push'
+import { pushReady, pushTo } from '../lib/push'
 import { addItem, hierarchyOf, removeItem, saveVision, seedFromOnboarding, updateItem } from '../lib/hierarchy'
 import { makeDraft } from '../lib/drafts'
 
@@ -23,7 +23,7 @@ export const client = new Hono<Env>()
 client.use('*', requireRole('client'))
 client.use('*', async (c, next) => {
   const u = c.get('user')
-  if (!PLANS[u.plan].app && !c.req.path.endsWith('/home')) return c.json({ ok: false, error: 'plan_no_app' }, 403)
+  if (!PLANS[u.plan].app && !c.req.path.endsWith('/home') && !/\/chat(\/unread)?$/.test(c.req.path)) return c.json({ ok: false, error: 'plan_no_app' }, 403)
   await next()
 })
 
@@ -49,7 +49,7 @@ client.get('/home', async c => {
   const u = c.get('user'), db = c.env.DB, p = PLANS[u.plan]
   if (p.app) await runReminders(db, c.env)
   const base = { user: publicUser(u), plan: { key: u.plan, ...p } }
-  if (!p.app) return c.json({ ok: true, ...base, locked: true })
+  if (!p.app) return c.json({ ok: true, ...base, locked: true, chat: await chatInfo(db, u), session: { at: u.next_session_at, meet: u.meet_url, note: u.session_note } })
   const today = todayJ(), cur = weekStartOf(today), next = addDays(cur, 7)
   const [nodes, acts, streak, mApproved, note, reviewed, chat, nextWeekCount] = await Promise.all([
     nodesWithStars(db, u.id),
@@ -66,7 +66,7 @@ client.get('/home', async c => {
     ok: true, ...base, goal: u.goal, nodes, today, now: nowLocal(), dow: dow(today), weekStart: cur, weekEnd: addDays(cur, 6), nextWeek: next,
     actions: acts, weekDone: week.filter(a => a.status === 'approved').length, weekTotal: week.length, stars,
     month: { approved: mApproved, target: 4, label: monthOf(today) }, streak, noteDone: !!note?.submitted_at, lastReview: reviewed,
-    session: { at: u.next_session_at, meet: u.meet_url, note: u.session_note }, chat, nextWeekCount: nextWeekCount?.c || 0, survey: await pendingSurvey(db, u.id), league: u.league === 1, share: u.share_goal === 1, shareAsked: u.share_asked === 1, goalDue: u.goal_due || null, taste: tasteOf(u.profile).answered, pushReady: pushReady(c.env),
+    session: { at: u.next_session_at, meet: u.meet_url, note: u.session_note }, chat, nextWeekCount: nextWeekCount?.c || 0, survey: await pendingSurvey(db, u.id), surveys: await pendingSurveys(db, u.id), league: u.league === 1, share: u.share_goal === 1, shareAsked: u.share_asked === 1, goalDue: u.goal_due || null, taste: tasteOf(u.profile).answered, pushReady: pushReady(c.env),
   })
 })
 
@@ -342,23 +342,23 @@ client.get('/log', async c => {
 })
 
 // ---------- チャット ----------
+client.get('/chat/unread', async c => c.json({ ok: true, info: await chatInfo(c.env.DB, c.get('user')) }))
 client.get('/chat', async c => {
   const u = c.get('user'), db = c.env.DB, info = await chatInfo(db, u)
-  if (info.mode === 'none') return c.json({ ok: false, error: 'plan' }, 403)
-  await runReminders(db, c.env)
-  const msgs = await all(db, 'SELECT id, sender_role, body, created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', u.id)
+  if (PLANS[u.plan].app) await runReminders(db, c.env)
+  const msgs = await all(db, 'SELECT id, sender_role, body, auto, is_read, created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', u.id)
   await run(db, "UPDATE messages SET is_read=1 WHERE user_id=? AND sender_role='coach' AND is_read=0", u.id)
-  return c.json({ ok: true, messages: msgs.reverse(), info })
+  const coach = await one<{ name: string }>(db, "SELECT name FROM users WHERE role='coach' AND (id=? OR ? IS NULL) ORDER BY id LIMIT 1", u.coach_id, u.coach_id)
+  return c.json({ ok: true, messages: msgs.reverse(), info: { ...info, unread: 0 }, coach: coach?.name || '' })
 })
 client.post('/chat', async c => {
   const u = c.get('user'), db = c.env.DB, b = await body(c), text = str(b.body, 800)
-  const info = await chatInfo(db, u)
-  if (info.mode === 'none') return c.json({ ok: false, error: 'plan' }, 403)
   if (!text) return c.json({ ok: false, error: 'empty' }, 422)
-  if (info.mode === 'limited' && (info.left ?? 0) <= 0) return c.json({ ok: false, error: 'limit' }, 403)
-  if (!(await limit(db, `chat:${u.id}`, 30, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
-  await run(db, "INSERT INTO messages (user_id,sender_role,body) VALUES (?,'client',?)", u.id, text)
-  return c.json({ ok: true })
+  if (!(await limit(db, `chat:${u.id}`, 60, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
+  const r = await run(db, "INSERT INTO messages (user_id,sender_role,body) VALUES (?,'client',?)", u.id, text)
+  const to = u.coach_id || (await one<{ id: number }>(db, "SELECT id FROM users WHERE role='coach' ORDER BY id LIMIT 1"))?.id
+  if (to) { try { await pushTo(c.env, to) } catch { /* 通知失敗は無視 */ } }
+  return c.json({ ok: true, id: r.meta.last_row_id })
 })
 
 // ---------- 設定 ----------
@@ -382,6 +382,12 @@ client.post('/survey', async c => {
   if (!rating || !confidence) return c.json({ ok: false, error: 'invalid' }, 422)
   await run(db, 'INSERT OR REPLACE INTO surveys (user_id,journal_id,rating,confidence,gain,wish) VALUES (?,?,?,?,?,?)', u.id, jid, rating, confidence, str(b.gain, 200), str(b.wish, 200))
   return c.json({ ok: true })
+})
+
+// 事前・事後・コーチから届いたアンケートへの回答
+client.post('/sv/:id', async c => {
+  const u = c.get('user'), r = await answerSurvey(c.env.DB, u.id, Number(c.req.param('id')), await body(c))
+  return r.ok ? c.json({ ok: true }) : c.json({ ok: false, error: r.error }, r.status as any)
 })
 
 // ---------- 日程の予約 ----------

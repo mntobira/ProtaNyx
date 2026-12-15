@@ -84,6 +84,57 @@ export async function stackOf(db: any) {
   }))
 }
 
+/* ---------- アンケート（セッション前後の自動配信・コーチが送るもの） ---------- */
+export type SQ = { id: string; t: string; type: 'scale' | 'text' }
+export const SURVEY_TPL: Record<'pre' | 'post', { title: string; q: SQ[] }> = {
+  pre: { title: 'セッション前アンケート', q: [
+    { id: 'mood', t: 'いまの調子はどうですか？', type: 'scale' },
+    { id: 'done', t: '前回から、できたことは？', type: 'text' },
+    { id: 'stuck', t: '困っていること・止まっていることは？', type: 'text' },
+    { id: 'talk', t: '今回、話したいことは？', type: 'text' },
+  ] },
+  post: { title: 'セッション後アンケート', q: [
+    { id: 'rating', t: '今日のセッションの満足度は？', type: 'scale' },
+    { id: 'conf', t: '次の行動への自信は？', type: 'scale' },
+    { id: 'gain', t: '得られたことは？', type: 'text' },
+    { id: 'wish', t: '次回、扱いたいことは？', type: 'text' },
+  ] },
+}
+const parseQ = (j: string): SQ[] => { try { const a = JSON.parse(j); return Array.isArray(a) ? a : [] } catch { return [] } }
+export async function createSurvey(db: any, uid: number, kind: 'pre' | 'post' | 'ask', title: string, q: SQ[], sessionAt: string | null) {
+  const r = await run(db, 'INSERT INTO sent_surveys (user_id,kind,title,questions,session_at) VALUES (?,?,?,?,?)', uid, kind, title, JSON.stringify(q), sessionAt)
+  return r.meta.last_row_id as number
+}
+// 未回答のアンケート（事前は当日まで。事後は14日まで）
+export async function pendingSurveys(db: any, uid: number) {
+  const old = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 19) + 'Z'
+  const rows = await all<any>(db, "SELECT id,kind,title,questions,session_at FROM sent_surveys WHERE user_id=? AND answered_at IS NULL AND ((kind='pre' AND session_at>?) OR (kind!='pre' AND created_at>?)) ORDER BY id DESC LIMIT 3", uid, localPlus(nowLocal(), -60), old)
+  return rows.map(r => ({ id: r.id, kind: r.kind, title: r.title, session_at: r.session_at, questions: parseQ(r.questions) }))
+}
+export async function answerSurvey(db: any, uid: number, id: number, raw: any) {
+  const s = await one<any>(db, 'SELECT id,questions,answered_at FROM sent_surveys WHERE id=? AND user_id=?', id, uid)
+  if (!s) return { ok: false as const, status: 404, error: 'not_found' }
+  if (s.answered_at) return { ok: false as const, status: 409, error: 'done' }
+  const out: Record<string, string | number> = {}
+  for (const q of parseQ(s.questions)) {
+    const v = raw && typeof raw === 'object' ? raw[q.id] : undefined
+    if (q.type === 'scale') { const x = Math.round(Number(v)); if (!(x >= 1 && x <= 5)) return { ok: false as const, status: 422, error: 'invalid' }; out[q.id] = x }
+    else if (typeof v === 'string' && v.trim()) out[q.id] = v.trim().slice(0, 300)
+  }
+  await run(db, "UPDATE sent_surveys SET answers=?, answered_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=? AND answered_at IS NULL", JSON.stringify(out), id)
+  return { ok: true as const }
+}
+export async function surveysOf(db: any, uid: number) {
+  const rows = await all<any>(db, 'SELECT id,kind,title,questions,answers,session_at,created_at,answered_at FROM sent_surveys WHERE user_id=? ORDER BY id DESC LIMIT 20', uid)
+  return rows.map(r => { const q = parseQ(r.questions), a = r.answers ? JSON.parse(r.answers) : null; return { id: r.id, kind: r.kind, title: r.title, session_at: r.session_at, created_at: r.created_at, answered_at: r.answered_at, rows: a ? q.map(x => ({ t: x.t, type: x.type, v: a[x.id] ?? null })) : null } })
+}
+async function latestPre(db: any, uid: number) {
+  const r = await one<any>(db, "SELECT questions,answers,answered_at,session_at FROM sent_surveys WHERE user_id=? AND kind='pre' AND answered_at IS NOT NULL ORDER BY id DESC LIMIT 1", uid)
+  if (!r || !r.answers) return null
+  const q = parseQ(r.questions), a = JSON.parse(r.answers)
+  return { byId: a as Record<string, any>, answered_at: r.answered_at as string, session_at: r.session_at as string, rows: q.map(x => ({ t: x.t, type: x.type, v: a[x.id] ?? null })) }
+}
+
 /* ---------- 次回セッションの準備シート ---------- */
 export async function prepOf(db: any, id: number) {
   const cl = await one<any>(db, "SELECT * FROM users WHERE id=? AND role='client'", id)
@@ -91,6 +142,7 @@ export async function prepOf(db: any, id: number) {
   const today = todayJ(), m = monthOf(today), cur = weekStartOf(today)
   const lastSess = await one<any>(db, "SELECT id,title,body,held_at FROM journal WHERE user_id=? AND kind='session' ORDER BY held_at DESC LIMIT 1", id)
   const since = lastSess ? lastSess.held_at.slice(0, 10) : addDays(today, -28)
+  const preSv = await latestPre(db, id)
   const [acts, notes, svs, nodes, streak, monthActs, monthNotes, unans, pend] = await Promise.all([
     all<any>(db, `SELECT a.title, a.status, a.resched, a.scheduled_at, n.title AS node FROM actions a LEFT JOIN nodes n ON n.id=a.node_id WHERE a.user_id=? AND substr(a.scheduled_at,1,10)>=? ORDER BY a.scheduled_at`, id, since),
     all<any>(db, 'SELECT week_start,keep,problem,try FROM weekly_notes WHERE user_id=? AND submitted_at IS NOT NULL AND week_start>=? ORDER BY week_start DESC LIMIT 4', id, addDays(since, -7)),
@@ -118,21 +170,25 @@ export async function prepOf(db: any, id: number) {
   if (hm) facts.push(`今月の姿：${hm.title}`)
   if (hw) facts.push(`今週の目標：${hw.title}`)
   if (taste.answered) facts.push(`進め方の希望：${taste.rows.slice(0, 3).map(r => r.pick).join('・')} ほか（初回アンケート）`)
+  const pa = preSv ? preSv.byId : null, mood = pa && Number(pa.mood) ? Number(pa.mood) : 0
+  if (pa) facts.push(`事前アンケート（${(preSv!.answered_at || '').slice(5, 10).replace('-', '/')}）：調子${mood || '-'}/5${pa.talk ? '・話したいこと「' + String(pa.talk).slice(0, 30) + '」' : ''}`)
   const agenda: { t: string; note: string }[] = [
-    { t: '1. チェックイン（3分）', note: svs[0] && svs[0].confidence <= 3 ? '自信度が低めです。最初に今の気持ちを聞く' : '今の調子をひとことで' },
+    { t: '1. チェックイン（3分）', note: mood && mood <= 2 ? `事前アンケートの調子は${mood}/5。最初に今の気持ちをゆっくり聞く` : svs[0] && svs[0].confidence <= 3 ? '自信度が低めです。最初に今の気持ちを聞く' : '今の調子をひとことで' },
     { t: '2. 前回からの行動をふり返る（10分）', note: done.length ? `できたこと：${done.slice(-3).map(d => d.title).join(' / ')}` : '完了した行動がまだありません。「できなかった理由」より「できそうな最小」を探す' },
   ]
   if (missed.length) agenda.push({ t: '3. 止まった行動を扱う（10分）', note: `止まっている：${missed.slice(0, 3).map(d => d.title).join(' / ')}` })
   else agenda.push({ t: '3. うまくいった要因を言語化する（10分）', note: an.principles.filter((p: any) => p.kind === 'go').map((p: any) => p.text)[0] || 'うまくいった時間帯・場所を確認する' })
+  if (pa && pa.talk) agenda.splice(1, 0, { t: '本人が話したいこと（10分）', note: `事前アンケート：「${String(pa.talk).slice(0, 80)}」。先に扱う` })
   agenda.push({ t: '4. 次の1か月の方向を決める（15分）', note: quiet ? `${quiet.title}はまだ動きが少ない分野です（${quiet.stars}件）。扱うかどうか、確認する` : '目標との距離を確認する' })
   if (taste.rows.length) { const co = taste.rows.find(r => r.id === 'coach'), st = taste.rows.find(r => r.id === 'stuck'); agenda[0].note += co ? `（希望：${co.pick}。${co.note}）` : ''; if (st && missed.length) agenda[2].note += `（本人の傾向：${st.pick}。${st.note}）` }
   agenda.push({ t: '5. 次の行動を決める（7分）', note: tries[0] ? `本人の「Try」：${tries[0]}` : '1週間で動かせる、いちばん小さな行動を2つ' })
+  agenda.forEach((a, i) => { a.t = `${i + 1}. ` + a.t.replace(/^\d+\.\s*/, '') })
   const questions = [
-    probs[0] ? `「${probs[0].slice(0, 40)}」と書かれていました。そのとき、何が一番引っかかっていましたか？` : '今週、一番うれしかった出来事は何ですか？',
+    pa && pa.stuck ? `事前アンケートに「${String(pa.stuck).slice(0, 40)}」とありました。いま一番、何が引っかかっていますか？` : probs[0] ? `「${probs[0].slice(0, 40)}」と書かれていました。そのとき、何が一番引っかかっていましたか？` : '今週、一番うれしかった出来事は何ですか？',
     an.principles.find((p: any) => p.kind === 'stop') ? `${(an.principles.find((p: any) => p.kind === 'stop') as any).text} これは自分の感覚と合っていますか？` : 'いま、予定を入れるときに無理をしているところはありますか？',
     svs[0] && svs[0].wish ? `アンケートに「${svs[0].wish.slice(0, 40)}」とありました。それを今日扱うなら、どこから始めたいですか？` : '今日の時間が終わったとき、何が決まっていたら「よかった」と言えますか？',
   ]
-  return { client: { id, name: cl.name, plan: cl.plan, goal: cl.goal }, taste, hier, facts, agenda, questions, done: done.slice(-6).map(d => d.title), missed: missed.slice(0, 6).map(d => d.title), problems: probs.slice(0, 3), tries: tries.slice(0, 3), pending: pend.length, unanswered: unans ? unans.body : null, lastSession: lastSess ? { title: lastSess.title, held_at: lastSess.held_at, body: lastSess.body } : null }
+  return { client: { id, name: cl.name, plan: cl.plan, goal: cl.goal }, taste, hier, facts, agenda, questions, done: done.slice(-6).map(d => d.title), missed: missed.slice(0, 6).map(d => d.title), problems: probs.slice(0, 3), tries: tries.slice(0, 3), pending: pend.length, unanswered: unans ? unans.body : null, preSurvey: preSv ? { at: preSv.answered_at, session_at: preSv.session_at, rows: preSv.rows } : null, lastSession: lastSess ? { title: lastSess.title, held_at: lastSess.held_at, body: lastSess.body } : null }
 }
 export function prepText(p: any) {
   const L = [`【セッション準備：${p.client.name}さん】`, p.client.goal ? `目標：${p.client.goal}` : '', '', '■ 現状', ...p.facts.map((f: string) => '・' + f), '', '■ 進行案', ...p.agenda.map((a: any) => `${a.t}\n　${a.note}`), '', '■ 聞いてみたい問い', ...p.questions.map((q: string) => '・' + q)]
@@ -252,7 +308,7 @@ export async function ensurePayments(db: any, month: string) {
    セッション前日・1時間前、行動の30分前、週報の提出期限（日曜）をチャットに自動投稿し、可能ならプッシュも送る。 */
 const WD = ['月', '火', '水', '木', '金', '土', '日']
 const dayLabel = (d: string) => (d === todayJ() ? '今日' : d === addDays(todayJ(), 1) ? '明日' : `${+d.slice(5, 7)}/${+d.slice(8)}(${WD[(new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7]})`)
-const note = async (db: any, env: any, uid: number, key: string, text: string) => {
+export const note = async (db: any, env: any, uid: number, key: string, text: string) => {
   const r = await run(db, 'INSERT OR IGNORE INTO notices (user_id,k) VALUES (?,?)', uid, key)
   if (!r.meta.changes) return 0
   await run(db, "INSERT INTO messages (user_id,sender_role,body,auto,is_read) VALUES (?,'coach',?,1,0)", uid, text)
@@ -268,6 +324,11 @@ export async function runReminders(db: any, env?: any) {
     if (at <= localPlus(now, 65)) n += await note(db, env, u.id, `ses1h:${at}`, `【通知】${at.slice(11, 16)} からセッションです（約1時間後）。${link}`)
     else n += await note(db, env, u.id, `ses1d:${at}`, `【通知】${dayLabel(at.slice(0, 10))} ${at.slice(11, 16)} からセッションです。事前に相談したいことを1つ決めておいてください。${link}`)
   }
+  // アンケート：セッションの3日前に事前、終了後に事後を自動で配信する
+  const pre = await all<any>(db, "SELECT u.id,u.next_session_at FROM users u WHERE u.role='client' AND u.next_session_at>? AND u.next_session_at<=?", now, localPlus(now, 72 * 60))
+  for (const u of pre) if (await note(db, env, u.id, `pre:${u.next_session_at}`, '【アンケート】次のセッションの事前アンケート（約1分）が届きました。ホームから答えると、当日の時間を有効に使えます。')) { n++; await createSurvey(db, u.id, 'pre', SURVEY_TPL.pre.title, SURVEY_TPL.pre.q, u.next_session_at) }
+  const post = await all<any>(db, "SELECT u.id,u.next_session_at FROM users u WHERE u.role='client' AND u.next_session_at<=? AND u.next_session_at>?", localPlus(now, -60), localPlus(now, -48 * 60))
+  for (const u of post) if (await note(db, env, u.id, `post:${u.next_session_at}`, '【アンケート】今日のセッションのふり返りアンケート（約1分）が届きました。ホームから答えてください。')) { n++; await createSurvey(db, u.id, 'post', SURVEY_TPL.post.title, SURVEY_TPL.post.q, u.next_session_at) }
   // 行動：30分前
   const acts = await all<any>(db, "SELECT a.id,a.user_id,a.title,a.scheduled_at FROM actions a JOIN users u ON u.id=a.user_id WHERE a.status IN ('planned','returned') AND a.scheduled_at>? AND a.scheduled_at<=? AND u.role='client'", now, localPlus(now, 35))
   for (const a of acts) n += await note(db, env, a.user_id, `act:${a.id}:${a.scheduled_at}`, `【通知】${a.scheduled_at.slice(11, 16)} から「${a.title}」の予定です（約30分後）。`)

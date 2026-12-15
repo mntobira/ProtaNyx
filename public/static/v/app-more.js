@@ -5,7 +5,7 @@
   const skel = id => h`<div id="${id}"><div class="skel"></div></div>`;
   const utc = s => s.replace(' ', 'T') + (/Z$/.test(s) ? '' : 'Z');
 
-  /* ============ マップ（すべてのクエストを1枚に） ============ */
+  /* ============ マップ（すべてのテーマを1枚に） ============ */
   let M = null;
   const loadMap = () => Q.get('/c/map').then(j => { if (j.ok) M = j; return j; });
   const withMap = f => (M ? Promise.resolve(M) : loadMap()).then(j => { if (j && j.ok) f(j); else Q.toast('読み込めませんでした', 'error'); });
@@ -33,7 +33,7 @@
       <form id="tr-f" class="stack" novalidate><label class="f"><span>目標</span><textarea class="in" name="goal" rows="2" maxlength="60">${goal}</textarea></label>
       <div><span class="f-label">テーマ（${br.length} / ${max}）</span>${br.map((b, i) => h`<div class="br-edit"><span class="br-n">${i + 1}</span><input class="in" maxlength="24" value="${b.title}" data-i="${i}" aria-label="テーマ${i + 1}">${br.length > 2 ? h`<button type="button" class="btn sm ghost" data-rm="${i}" aria-label="テーマを外す">${raw(Q.ic.x)}</button>` : ''}</div>`)}
       ${br.length < max ? h`<button type="button" class="btn sm" data-add>${raw(Q.ic.plus)} テーマを足す</button>` : h`<p class="mute">このプランのテーマは${max}つまでです。</p>`}</div>
-      <p class="mute">テーマを外すと、その完了数は累計にだけ残ります。</p><p class="err" id="tr-err"></p><button class="btn pri block" type="submit">保存する</button></form>`;
+      <p class="mute">テーマを外しても、その完了数は累計に残ります。</p><p class="err" id="tr-err"></p><button class="btn pri block" type="submit">保存する</button></form>`;
     const api = Q.sheet(draw);
     const sync = () => { const f = $('#tr-f'); goal = f.elements.goal.value; $$('#tr-f [data-i]').forEach(i => { br[+i.dataset.i].title = i.value; }); };
     const bind = () => {
@@ -78,7 +78,7 @@
         <section class="card" style="margin-bottom:14px"><p class="f-label">今週の行動</p><p class="num" style="margin-top:10px">${ok}<small>/ ${acts.length} 件 承認</small></p>
           ${acts.length ? acts.map(a => h`<p class="row sb" style="font-size:13px;margin-top:8px;align-items:flex-start"><span>${a.title}</span><span class="tag ${a.status === 'approved' ? 'sun' : ''}" style="flex:none">${STAT[a.status] || a.status}</span></p>`) : h`<p class="mute" style="margin-top:8px">この週の行動はありません。</p>`}</section>
         <form id="nt-f" class="stack" novalidate>
-          ${[['okr', '今週の目標と達成の目安（OKR）', 2, '例：企画書を完成させる。3章まで書き終える'], ['keep', '続けること（Keep）：うまくいったこと', 3, '継続したいこと、良かった点'], ['problem', '課題（Problem）', 3, '課題、停滞した理由'], ['try', '次に試すこと（Try）', 3, '来週、変更・試行すること'], ['next_actions', '来週のアクション案', 3, '来週の行動案']].map(f => h`<label class="f"><span>${f[1]}</span><textarea class="in" name="${f[0]}" rows="${f[2]}" maxlength="${f[0] === 'okr' ? 300 : 1200}" placeholder="${f[3]}">${n[f[0]] || ''}</textarea></label>`)}
+          ${[['okr', '今週の目標と達成の目安（OKR）', 2, '例：企画書を完成させる。3章まで書き終える'], ['keep', '続けること（Keep）：うまくいったこと', 3, '継続したいこと、良かった点'], ['problem', '課題（Problem）', 3, '課題、停滞した理由'], ['try', '次に試すこと（Try）', 3, '来週、変更・試行すること'], ['next_actions', '来週の行動案', 3, '来週の行動案']].map(f => h`<label class="f"><span>${f[1]}</span><textarea class="in" name="${f[0]}" rows="${f[2]}" maxlength="${f[0] === 'okr' ? 300 : 1200}" placeholder="${f[3]}">${n[f[0]] || ''}</textarea></label>`)}
           <p class="err" id="nt-err"></p>
           <div class="row wrap"><button class="btn pri" type="submit" data-submit style="flex:1">${done ? '更新して提出' : '提出する'}</button><button class="btn" type="button" data-save>下書き保存</button></div></form>
         ${n.coach_comment ? h`<div class="sec"><h2 class="h2">コーチからのコメント</h2></div><div class="letter"><p>${n.coach_comment}</p></div>` : ''}`);
@@ -107,7 +107,7 @@
       // 今週の行動人数は公開の設定に関係なく表示する（人数だけで、誰かは分からない）
       const tot = j.total == null ? '' : h`<section class="card sun tg-total"><p class="tg-n"><b class="num">${j.total}</b><span>人</span></p><p class="tg-t">今週、${j.total}人が行動しました</p><p class="mute">誰が行動したかは表示されません。人数だけの合計です。</p></section>`;
       if (!j.share) return Q.mount(box, h`${tot}<section class="card"><h2 class="h2">公開すると見られます</h2>
-        <p class="lead" style="margin:8px 0 12px">自分の情報を公開した人だけが、他のメンバーの情報を見られます。初期設定は「公開しない」です。</p>
+        <p class="lead" style="margin:8px 0 12px">自分の情報を公開した人だけが他のメンバーの情報を見られます。初期設定は「公開しない」です。</p>
         <ul class="rs"><li>公開される：ニックネーム、最終的な目標の要約、今週の取り組み分野</li><li>公開されない：実名、行動の内容、提出物、ノート、一人ひとりの回数や順位</li></ul>
         <div class="act-btns" style="margin-top:14px"><button class="btn pri" data-do="shareSet" data-v="1">公開して見る</button><button class="btn" data-do="shareSheet">詳しく見る</button></div></section>`);
       if (!j.enough) return Q.mount(box, h`${tot}<section class="card"><h2 class="h2">参加者が集まり次第表示されます</h2>
@@ -117,7 +117,7 @@
         <div><p class="f-label">あなたへの応援</p><p class="num">${j.cheersForMe}<small>件</small></p><p class="mute">直近7日</p></div></div></section>
         <div class="sec"><h2 class="h2">メンバーの取り組み</h2><button data-do="shareSheet">公開の設定</button></div>
         <div class="mem-grid">${j.members.map(m => h`<article class="mem"><p class="mem-n">${m.handle}</p>${m.goal ? h`<p class="mem-g"><span class="mem-k">目標</span>${m.goal}</p>` : ''}${m.theme ? h`<p class="mem-g"><span class="mem-k">今週の取り組み</span>${m.theme}</p>` : ''}</article>`)}</div>
-        <p class="mute" style="margin-top:8px">公開に同意したメンバーの、目標と今週の取り組み分野のみ表示します。順位や回数は表示しません。</p>
+        <p class="mute" style="margin-top:8px">公開に同意したメンバーの目標と今週の取り組み分野だけを表示します。順位や回数は表示しません。</p>
         <div class="sec"><h2 class="h2">最近の承認</h2></div>
         <div class="card" style="padding:6px 18px">${j.feed.length ? j.feed.map(f => h`<div class="feed-i"><span class="av">${raw(Q.starSvg())}</span><div><b>${f.handle}</b> さんが${f.node_title ? '「' + f.node_title + '」で' : ''}行動を完了しました<br><span class="mute">${Q.rel(f.done_at)}</span></div>
           <button class="cheer${f.cheered ? ' on' : ''}" data-do="cheer" data-id="${f.id}" aria-pressed="${!!f.cheered}">${raw(Q.ic.heart)}<span>${f.cheers ? f.cheers + '　' : ''}応援</span></button></div>`) : App.empty('people', 'まだ承認された行動はありません。')}</div>`);
@@ -139,13 +139,13 @@
   App.views.report = () => {
     const S = App.S; month = month || S.month.label;
     Q.mount(root, App.shell('report', h`${App.head('', '月次レポート', S.user.name + 'さん')}
-      <div class="sec" style="margin-top:6px"><h2 class="h2">${monthJp(month)}</h2><span class="mon"><button data-do="mPrev" aria-label="前の月">${raw(Q.ic.back)}</button><span>${monthJp(month)}</span><button data-do="mNext" aria-label="次の月" ${month >= S.month.label ? 'disabled' : ''} style="transform:scaleX(-1)">${raw(Q.ic.back)}</button></span></div>
+      <div class="sec" style="margin-top:6px"><h2 class="h2">${monthJp(month)}</h2><span class="mon"><button data-do="mPrev" aria-label="前の月">${raw(Q.ic.back)}</button><button data-do="mNext" aria-label="次の月" ${month >= S.month.label ? 'disabled' : ''} style="transform:scaleX(-1)">${raw(Q.ic.back)}</button></span></div>
       ${skel('rp-box')}`));
     Q.get('/c/report/' + month).then(j => {
       const box = $('#rp-box'); if (!box) return; if (!j.ok) return Q.mount(box, App.empty('note', '読み込めませんでした。'));
       const d = j.data, s = d.stats; if (!s.total) return Q.mount(box, App.empty('note', 'この月の行動はありません。'));
       Q.mount(box, h`<section class="card sun"><div class="kv"><div><p class="mute">承認の割合</p><p class="num">${s.rate}<small>%</small></p></div><div><p class="mute">承認数</p><p class="num">${s.approved}<small>/ ${s.total}</small></p></div><div><p class="mute">日程変更</p><p class="num">${s.resched}<small>回</small></p></div></div></section>
-        <section class="card" style="margin-top:14px"><p class="f-label">行動の傾向</p>${d.few ? h`<p class="judge vague" style="margin-top:8px">データが少ないため参考値です。行動が4件以上になると、傾向を表示します。</p>` : h`<div style="margin-top:8px">${d.principles.map(p => h`<div class="pr"><span class="tag ${p.kind === 'go' ? 'mint' : 'coral'}">${p.kind === 'go' ? '承認が多い' : '見直し候補'}</span><span>${p.text}</span></div>`)}</div>`}</section>
+        <section class="card" style="margin-top:14px"><p class="f-label">行動の傾向</p>${d.few ? h`<p class="judge vague" style="margin-top:8px">データが少ないため参考値です。行動が4件以上たまったら傾向を表示します。</p>` : h`<div style="margin-top:8px">${d.principles.map(p => h`<div class="pr"><span class="tag ${p.kind === 'go' ? 'mint' : 'coral'}">${p.kind === 'go' ? '承認が多い' : '見直し候補'}</span><span>${p.text}</span></div>`)}</div>`}</section>
         ${d.few ? h`<p class="mute" style="margin-top:14px">件数が少ない区分は偶然の影響を受けます。</p>` : ''}<div class="grid2" style="margin-top:14px"><section class="card"><p class="f-label">時間帯別（承認率）</p><div style="margin-top:12px">${bars(d.bands)}</div></section><section class="card"><p class="f-label">曜日別（承認率）</p><div style="margin-top:12px">${bars(d.days)}</div></section></div>
         ${d.words.length ? h`<section class="card" style="margin-top:14px"><p class="f-label">ノートの頻出ワード</p><div class="cloud" style="margin-top:12px">${d.words.map(w => h`<span><b>${w.w}</b><small class="mute"> ×${w.n}</small></span>`)}</div></section>` : ''}
         ${j.coach_comment ? h`<div class="sec"><h2 class="h2">コーチの総評</h2></div><div class="letter"><p>${j.coach_comment}</p></div>` : ''}
@@ -171,28 +171,71 @@
     });
   };
 
-  /* ============ チャット ============ */
-  App.views.chat = () => {
-    Q.mount(root, App.shell('chat', h`<div class="pgh"><h1 class="h1">コーチに相談</h1></div>${skel('ch-box')}`));
-    Q.get('/c/chat').then(j => {
-      const box = $('#ch-box'); if (!box) return; if (!j.ok) return Q.mount(box, App.empty('chat', 'このプランではご利用いただけません。'));
-      App.S.chat.unread = 0;
-      const draw = (msgs, info) => {
-        const lim = info.mode === 'limited', out = lim && info.left <= 0;
-        Q.mount(box, h`${lim ? h`<p class="mute chat-left">今月の相談回数：${info.limit - info.left}/${info.limit}回</p>` : h`<p class="mute chat-left">コーチが確認後、返信します。</p>`}
-          <div class="chat" aria-live="polite">${msgs.length ? msgs.map(m => h`<div class="msg ${m.sender_role === 'client' ? 'me' : 'them'}">${m.body}<small>${Q.rel(utc(m.created_at))}</small></div>`) : h`<p class="mute" style="text-align:center;padding:30px 0">まだメッセージはありません。</p>`}</div>
-          ${out ? h`<p class="judge vague">今月の相談回数を使い切りました。来月またご利用ください。</p>` : h`<form class="composer" id="ch-f"><textarea name="b" rows="1" maxlength="800" placeholder="コーチへのメッセージ" aria-label="メッセージ"></textarea><button class="btn pri sm" type="submit">送る</button></form>`}<p class="err" id="ch-err"></p>`);
-        scrollTo(0, document.body.scrollHeight);
-        const f = $('#ch-f'); if (!f) return;
-        f.addEventListener('submit', e => {
-          e.preventDefault(); const t = f.elements.b.value.trim(); if (!t) return; const btn = $('button', f); Q.busy(btn, true);
-          Q.post('/c/chat', { body: t }).then(r => {
-            if (!r.ok) { Q.busy(btn, false); return ($('#ch-err').textContent = Q.errMsg(r, { limit: '今月の相談回数を使い切りました' })); }
-            Q.get('/c/chat').then(k => { if (k.ok) draw(k.messages, k.info); });
-          });
-        });
-      };
-      draw(j.messages, j.info);
+  /* ============ チャット（コーチとのやりとり。全プランで使えます） ============ */
+  const linkify = t => raw(Q.esc(t).replace(/https?:\/\/[^\s<]+/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>'));
+  const dayOf = iso => { const d = new Date(utc(iso)); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; };
+  const hmOf = iso => { const d = new Date(utc(iso)); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const bubble = m => { const me = m.sender_role === 'client'; return h`<div class="msg ${me ? 'me' : 'them'}${m.auto ? ' auto' : ''}${m.pending ? ' pend' : ''}" data-id="${m.id}">${linkify(m.body)}<small>${m.auto ? '自動送信・' : ''}${m.pending ? '送信中' : hmOf(m.created_at)}${me && m.is_read ? '・既読' : ''}</small></div>`; };
+  const bubbles = (msgs, firstUnread) => { let last = ''; const out = []; msgs.forEach(m => { const d = dayOf(m.created_at); if (d !== last) { last = d; out.push(h`<p class="day"><span>${d}</span></p>`); } if (firstUnread && m.id === firstUnread) out.push(h`<p class="newdiv"><span>ここから新着</span></p>`); out.push(bubble(m)); }); return out; };
+  const STARTERS = ['今週の進め方を相談したい', '行動がなかなか決められない', '目標をつくり直したい', 'セッションの日程を相談したい'];
+
+  App.chatInto = box => Q.get('/c/chat').then(j => {
+    if (!box.isConnected) return;
+    if (!j.ok) return Q.mount(box, App.empty('chat', '読み込めませんでした。'));
+    if (App.S && App.S.chat) App.S.chat.unread = 0;
+    let msgs = j.messages, sig = '', sending = false; const name = j.coach || '谷 涼介';
+    const firstUnread = (msgs.find(m => m.sender_role === 'coach' && !m.is_read) || {}).id;
+    const hasMine = () => msgs.some(m => m.sender_role === 'client');
+    Q.mount(box, h`<section class="chat-head"><span class="av">${name.slice(0, 1)}</span><div><b>${name} コーチ</b><small>メッセージはコーチに届きます。確認でき次第、返信します。</small></div><i class="live" aria-hidden="true"></i></section>
+      <div class="chat" id="ch-list" aria-live="polite"></div>
+      <div class="quick" id="ch-quick"></div>
+      <form class="composer" id="ch-f"><textarea name="b" rows="1" maxlength="800" placeholder="コーチへのメッセージ" aria-label="メッセージ"></textarea><button class="btn pri sm" type="submit">送る</button></form><p class="err" id="ch-err" role="alert"></p>`);
+    const list = $('#ch-list'), f = $('#ch-f'), ta = f.elements.b, quick = $('#ch-quick');
+    const near = () => innerHeight + scrollY > document.body.scrollHeight - 160;
+    const draw = force => {
+      const s = msgs.map(m => m.id + ':' + (m.is_read ? 1 : 0)).join(',');
+      if (!force && s === sig) return; sig = s; const stick = force || near();
+      Q.mount(list, msgs.length ? bubbles(msgs, firstUnread) : h`<p class="mute chat-none">まだメッセージはありません。<br>思いついたことを、ひとことからどうぞ。</p>`);
+      quick.hidden = hasMine(); if (!hasMine()) Q.mount(quick, STARTERS.map(t => h`<button type="button" class="chip" data-t="${t}">${t}</button>`));
+      if (stick) scrollTo(0, document.body.scrollHeight);
+    };
+    quick.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; ta.focus(); if (Q.fx && Q.fx.type) Q.fx.type(ta, b.dataset.t); else ta.value = b.dataset.t; });
+    const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
+    ta.addEventListener('input', fit);
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); } });
+    f.addEventListener('submit', e => {
+      e.preventDefault(); const t = ta.value.trim(); if (!t || sending) return; sending = true; $('#ch-err').textContent = '';
+      const tmp = { id: 'tmp', sender_role: 'client', body: t, created_at: new Date().toISOString(), is_read: 0, pending: true };
+      msgs = msgs.concat(tmp); draw(true); ta.value = ''; fit();
+      Q.post('/c/chat', { body: t }).then(r => {
+        if (!r.ok) { sending = false; msgs = msgs.filter(m => m !== tmp); draw(true); ta.value = t; return ($('#ch-err').textContent = Q.errMsg(r)); }
+        if (Q.fx && Q.fx.spark) { const rc = f.getBoundingClientRect(); Q.fx.spark(rc.right - 40, rc.top, 8); }
+        Q.get('/c/chat').then(k => { sending = false; if (k.ok) { msgs = k.messages; draw(true); } });
+      });
     });
+    draw(true);
+    /* 新しいメッセージを、画面を開いたまま受け取る */
+    const tick = () => {
+      if (!list.isConnected) return clearInterval(timer);
+      if (document.hidden || sending) return;
+      Q.get('/c/chat').then(k => {
+        if (!k.ok || !list.isConnected || sending) return;
+        const gotNew = k.messages.some(m => m.sender_role === 'coach' && !msgs.some(x => x.id === m.id));
+        msgs = k.messages; draw(false);
+        if (gotNew && Q.fx && Q.fx.spark) { Q.fx.spark(innerWidth * .3, innerHeight * .55, 7); }
+      });
+    };
+    const timer = setInterval(tick, 6000);
+  });
+
+  App.views.chat = () => {
+    Q.mount(root, App.shell('chat', h`<div class="pgh"><h1 class="h1">コーチに相談</h1></div><div id="ch-box"><div class="skel"></div></div>`));
+    App.chatInto($('#ch-box'));
+  };
+  /* 対話中心のプラン（アプリの機能がないプラン）でも、チャットだけは使えます */
+  App.lockedChat = () => {
+    document.body.classList.remove('hm');
+    Q.mount(root, h`<div class="full chat-full"><a class="link-btn" href="#/home">${raw(Q.ic.back)} 戻る</a><h1 class="h1" style="margin:12px 0 14px">コーチに相談</h1><div id="ch-box"><div class="skel"></div></div></div>`);
+    App.chatInto($('#ch-box'));
   };
 })();

@@ -22,6 +22,7 @@ export async function currentUser(c: Context<Env>): Promise<User | null> {
   const p = await verifyToken(tok, secretOf(c)); if (!p) return null
   const u = await one<User>(c.env.DB, 'SELECT * FROM users WHERE id=?', p.uid)
   if (!u || u.pass_hash.slice(-8) !== p.pv) return null
+  if (u.role === 'client' && u.contract_status && u.contract_status !== 'active') return null // 契約が止まっている間は入れない
   return u
 }
 const touch = (c: Context<Env>, u: User) => {
@@ -53,7 +54,9 @@ export const secureHeaders = async (c: Context, next: Next) => {
   if (p.startsWith('/api/')) { h.set('Cache-Control', 'no-store') }
   if (['/', '/coach'].includes(p)) {
     h.set('Cache-Control', 'no-store')
-    h.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+    // Googleログインを設定したときだけ、Googleの公式ボタン用に最小限を足す（/ のみ。未設定なら従来どおり）
+    const g = p === '/' && (c.env as any)?.GOOGLE_CLIENT_ID
+    h.set('Content-Security-Policy', `default-src 'self'; script-src 'self'${g ? ' https://accounts.google.com/gsi/client' : ''}; style-src 'self' 'unsafe-inline'${g ? ' https://accounts.google.com/gsi/style' : ''}; font-src 'self'; img-src 'self' data:; connect-src 'self'${g ? ' https://accounts.google.com/gsi/' : ''}${g ? "; frame-src https://accounts.google.com/gsi/" : ''}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`)
   }
 }
 export const ipOf = (c: Context) => c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local'

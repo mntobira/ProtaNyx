@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { h, raw, $, $$ } = Q, root = $('#root'), C = window.C;
-  const TABS = [['ov', 'カルテ'], ['prep', '次回準備'], ['ai', 'AI分析'], ['mind', '思考整理'], ['map', 'マップ'], ['act', '行動'], ['note', 'ノート'], ['rep', '月次'], ['log', '記録'], ['set', '設定']];
+  const TABS = [['ov', 'カルテ'], ['prep', '次回準備'], ['sv', 'アンケート'], ['ai', 'AI分析'], ['mind', '思考整理'], ['map', 'マップ'], ['act', '行動'], ['note', 'ノート'], ['rep', '月次'], ['log', '記録'], ['set', '設定']];
   const STAT = { approved: '承認済み', submitted: '確認待ち', planned: '予定', returned: '差し戻し' };
   const cur = { id: 0, tab: 'ov', D: null };
   const pre = (id, t) => h`<div class="pre" id="${id}">${t}</div>`;
@@ -24,6 +24,14 @@
       <div class="tabs" role="tablist">${TABS.map(t => h`<button role="tab" aria-selected="${cur.tab === t[0]}" class="${cur.tab === t[0] ? 'on' : ''}" data-do="cdTab" data-t="${t[0]}">${t[1]}</button>`)}</div><div id="cd-body"></div>`);
     body();
   };
+  C.acts.agendaAi = el => {
+    Q.busy(el, true);
+    Q.post('/k/clients/' + cur.id + '/agenda', {}).then(r => {
+      Q.busy(el, false);
+      if (r.ok) { const b = $('#ag-box'), o = $('#ag-out'); if (o) o.textContent = r.items.map((x, i) => (i + 1) + '. ' + x.title + '（' + x.min + '分）\n　' + x.aim).join('\n'); if (b) b.hidden = false; return; }
+      Q.toast(r.error === 'no_key' ? 'Gemini APIキーが未設定です。上の進行案（自動）をお使いください。' : r.error === 'too_many' ? '回数の上限です。しばらくしてからお試しください。' : '作れませんでした。もう一度お試しください。', 'error');
+    });
+  };
   C.acts.cdTab = el => { cur.tab = el.dataset.t; draw(); };
   C.acts.geminiRun = el => {
     Q.busy(el, true);
@@ -40,14 +48,14 @@
   const wrapTxt = (s, n) => { const o = []; for (let i = 0; i < s.length; i += n) o.push(s.slice(i, i + n)); return o.slice(0, 2); };
   const mindSvg = m => {
     const narrow = innerWidth < 700, W = narrow ? 360 : 780, gw = narrow ? 300 : 250, e = Q.esc;
-    const COL = { theme: '#FFC857', keep: '#5FD6A6', problem: '#FF8B78', try: '#FFC857', wish: '#FF8DB7' };
+    const COL = { theme: '#FF8DB7', keep: '#5FD6A6', problem: '#FF8B78', try: '#FFC857', wish: '#FFC857' };
     const hOf = g => 34 + g.items.length * 22 + 10;
     const left = [], right = []; let hl = 0, hr = 0;
     m.groups.forEach((g, i) => { if (narrow) { right.push(g); hr += hOf(g) + 14; } else if (hl <= hr) { left.push(g); hl += hOf(g) + 14; } else { right.push(g); hr += hOf(g) + 14; } });
     const cy0 = narrow ? 70 : Math.max(hl, hr) / 2 + 20, H = narrow ? 120 + hr : Math.max(hl, hr) + 40, cx = W / 2;
     let out = '', y;
     const box = (g, x, y0, side) => {
-      const c = COL[g.kind] || '#FFC857', hh = hOf(g);
+      const c = COL[g.kind] || '#FF8DB7', hh = hOf(g);
       let s = `<rect x="${x}" y="${y0}" width="${gw}" height="${hh}" rx="8" fill="#111733" stroke="${c}" stroke-opacity=".6"/><rect x="${x}" y="${y0}" width="4" height="${hh}" rx="2" fill="${c}"/>`;
       s += `<text x="${x + 16}" y="${y0 + 22}" font-size="13" font-weight="700" fill="${c}">${e(g.label)}${g.stars != null ? ' · ' + g.stars + '件' : ''}</text>`;
       g.items.forEach((it, k) => { s += `<text x="${x + 16}" y="${y0 + 44 + k * 22}" font-size="12" fill="#E4E6F2">・${e(it.t)}</text>`; });
@@ -60,7 +68,7 @@
     y = narrow ? 134 : 20; right.forEach(g => { out += box(g, narrow ? 40 : W - gw - 12, y, 'R'); y += hOf(g) + 14; });
     const cl = wrapTxt(m.center, narrow ? 14 : 12), cw = narrow ? 300 : 170;
     const cxx = narrow ? 30 : cx - cw / 2, cyy = narrow ? 30 : cy0 - 30;
-    const ctr = `<rect x="${cxx}" y="${cyy}" width="${cw}" height="${narrow ? 60 : 60}" rx="30" fill="#232C55" stroke="#FFC857"/>` + cl.map((t, i) => `<text x="${cxx + cw / 2}" y="${cyy + (cl.length > 1 ? 26 + i * 18 : 35)}" text-anchor="middle" font-size="14" font-weight="700" fill="#F4F1F8">${e(t)}</text>`).join('');
+    const ctr = `<rect x="${cxx}" y="${cyy}" width="${cw}" height="${narrow ? 60 : 60}" rx="30" fill="#232C55" stroke="#FF8DB7"/>` + cl.map((t, i) => `<text x="${cxx + cw / 2}" y="${cyy + (cl.length > 1 ? 26 + i * 18 : 35)}" text-anchor="middle" font-size="14" font-weight="700" fill="#F4F1F8">${e(t)}</text>`).join('');
     return raw(`<svg class="mm" viewBox="0 0 ${W} ${H}" role="img" aria-label="思考の整理図" font-family="Zen Kaku Gothic New, Hiragino Sans, sans-serif">${out}${ctr}</svg>`);
   };
 
@@ -107,11 +115,35 @@
           <section class="card" style="margin-top:12px"><p class="eyebrow">現状</p><ul class="rs">${p.facts.map(f => h`<li>${f}</li>`)}</ul></section>
           ${p.hier && p.hier.length ? h`<section class="card" style="margin-top:12px"><p class="eyebrow">目標の階層</p>${p.hier.map(x => h`<div class="pr"><span class="tag">${{ mid: '中長期', year: '今年', month: '今月', week: '今週' }[x.level] || x.level}</span><span>${x.title}</span></div>`)}</section>` : ''}
           ${p.taste && p.taste.rows.length ? h`<section class="card" style="margin-top:12px"><div class="row sb wrap"><p class="eyebrow">反映された項目（本人の好み）</p><span class="mute">${p.taste.answered}/${p.taste.total}問</span></div>${p.taste.rows.map(r => h`<div class="pr"><span class="tag sun">${r.pick}</span><span><b>${r.q}</b><br><span class="mute">${r.note}</span></span></div>`)}</section>` : ''}
+          ${p.preSurvey ? h`<section class="card" style="margin-top:12px"><div class="row sb wrap"><p class="eyebrow">事前アンケートの回答</p><span class="mute">${Q.at(p.preSurvey.at.slice(0, 16).replace('Z', ''))}</span></div>${p.preSurvey.rows.map(r => h`<div class="pr"><span class="tag ${r.type === 'scale' ? 'sun' : ''}">${r.type === 'scale' ? (r.v || '-') + '/5' : '記述'}</span><span><b>${r.t}</b>${r.type === 'scale' ? '' : h`<br><span class="mute">${r.v || '（未記入）'}</span>`}</span></div>`)}</section>` : h`<section class="card" style="margin-top:12px"><p class="eyebrow">事前アンケート</p><p class="mute" style="margin-top:6px">${c.next_session_at ? 'セッションの3日前に自動で届きます。まだ回答がありません。' : '次回の日程を設定すると、3日前に自動で届きます。'}</p></section>`}
           <section class="card" style="margin-top:12px"><p class="eyebrow">進行案</p>${p.agenda.map(a => h`<div class="pr"><span class="tag sun">${a.t.split('. ')[0]}</span><span><b>${a.t.split('. ')[1] || a.t}</b><br><span class="mute">${a.note}</span></span></div>`)}</section>
           <section class="card" style="margin-top:12px"><p class="eyebrow">聞いてみたい問い</p><ul class="rs">${p.questions.map(q => h`<li>${q}</li>`)}</ul></section>
           ${p.unanswered ? h`<section class="card" style="margin-top:12px"><p class="eyebrow">未返信の相談</p><p class="nt-v" style="margin-top:6px">${p.unanswered}</p></section>` : ''}
-          <div class="row wrap" style="margin-top:14px;gap:8px"><button class="btn pri sm" data-do="copyEl" data-src="#pp-txt">準備シートをコピー</button><a class="btn sm" href="#/client/${cur.id}" data-do="cdTab" data-t="set">次回の日程を設定</a></div>
+          <div class="row wrap" style="margin-top:14px;gap:8px"><button class="btn pri sm" data-do="copyEl" data-src="#pp-txt">準備シートをコピー</button><button class="btn sm" data-do="agendaAi" id="ag-btn">AIで当日の流れ案を作る</button><a class="btn sm" href="#/client/${cur.id}" data-do="cdTab" data-t="set">次回の日程を設定</a></div>
+          <section class="card" style="margin-top:12px" id="ag-box" hidden><div class="row sb wrap"><p class="eyebrow">AIの流れ案（下書き）</p><button class="btn sm" data-do="copyEl" data-src="#ag-out">コピー</button></div><div class="pre" style="margin-top:10px" id="ag-out"></div><p class="mute" style="margin-top:8px">下書きです。内容を確認してから使ってください。</p></section>
           <div hidden id="pp-txt">${j.text}</div>`);
+      });
+    }
+
+    /* アンケート */
+    if (t === 'sv') {
+      Q.mount(el, h`<div class="skel"></div>`);
+      Q.get('/k/clients/' + cur.id + '/surveys').then(j => {
+        if (!guard('sv')) return;
+        if (!j.ok) return Q.mount(el, C.empty('lock', '読み込めませんでした。'));
+        const K = { pre: '事前', post: '事後', ask: 'コーチから' };
+        Q.mount(el, h`<div class="ai-box"><b>事前アンケートはセッションの3日前、事後アンケートは終了後に、自動で届きます。</b>ここから自由なアンケートも送れます。</div>
+          <form class="card stack" id="sv-new" style="margin-top:12px" novalidate><p class="eyebrow">アンケートを送る</p>
+            <label class="f"><span>タイトル</span><input class="in" name="title" maxlength="40" placeholder="例：今月のふり返り"></label>
+            ${[1, 2, 3].map(i => h`<div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1"><span>質問${i}</span><input class="in" name="q${i}" maxlength="80"></label><label class="f"><span>形式</span><select class="in" name="t${i}"><option value="text">自由記述</option><option value="scale">1〜5の点数</option></select></label></div>`)}
+            <p class="err" id="sv-err"></p><button class="btn pri sm" type="submit">送る</button><p class="mute">本人のホームに表示され、チャットにも通知が入ります。</p></form>
+          <section class="card" style="margin-top:12px"><p class="eyebrow">送った・届いたアンケート</p>${j.surveys.length ? j.surveys.map(x => h`<div class="pr" style="align-items:flex-start"><span class="tag ${x.answered_at ? 'sun' : ''}">${K[x.kind]}</span><span><b>${x.title}</b> <span class="mute">${x.answered_at ? '回答済み' : '未回答'}</span>${x.rows ? x.rows.map(r => h`<br><span class="mute">${r.t}</span> ${r.type === 'scale' ? (r.v || '-') + '/5' : (r.v || '（未記入）')}`) : ''}</span></div>`) : h`<p class="mute" style="margin-top:6px">まだありません。</p>`}</section>`);
+        $('#sv-new').addEventListener('submit', e => {
+          e.preventDefault(); const f = e.currentTarget, b = $('button', f), qs = [1, 2, 3].map(i => ({ t: f.elements['q' + i].value.trim(), type: f.elements['t' + i].value })).filter(x => x.t);
+          if (!qs.length) { $('#sv-err').textContent = '質問を1つ以上入れてください'; return; }
+          Q.busy(b, true);
+          Q.post('/k/clients/' + cur.id + '/surveys', { title: f.elements.title.value.trim(), questions: qs }).then(r => { Q.busy(b, false); if (!r.ok) { $('#sv-err').textContent = Q.errMsg(r); return; } Q.toast('送りました'); body(); });
+        });
       });
     }
 
@@ -181,7 +213,7 @@
     if (t === 'rep') {
       const r = D.report, d = r.data, s = d.stats;
       Q.mount(el, h`<section class="card"><p class="eyebrow">${r.month} の分析</p>${s.total ? h`<div class="kv" style="margin-top:8px"><div><p class="mute">達成率</p><p class="num">${s.rate}<small>%</small></p></div><div><p class="mute">承認</p><p class="num">${s.approved}<small>/ ${s.total}</small></p></div><div><p class="mute">日程変更率</p><p class="num">${s.reschedRate}<small>%</small></p></div></div>
-        <div style="margin-top:10px">${d.principles.map(p => h`<div class="pr"><span class="tag ${p.kind === 'go' ? 'mint' : 'coral'}">${p.kind === 'go' ? 'GO' : 'STOP'}</span><span>${p.text}</span></div>`)}</div>` : h`<p class="mute" style="margin-top:8px">この月のデータはまだありません。</p>`}</section>
+        <div style="margin-top:10px">${d.principles.map(p => h`<div class="pr"><span class="tag ${p.kind === 'go' ? 'mint' : 'coral'}">${p.kind === 'go' ? '続ける' : 'やめる'}</span><span>${p.text}</span></div>`)}</div>` : h`<p class="mute" style="margin-top:8px">この月のデータはまだありません。</p>`}</section>
         <section class="card" style="margin-top:14px"><label class="f"><span>総評コメント（本人の月次レポートに表示）</span><textarea class="in" rows="4" maxlength="800" id="rp-c">${r.coach_comment || ''}</textarea></label><button class="btn pri sm" style="margin-top:10px" data-do="saveRc" data-m="${r.month}">保存</button></section>`);
     }
 
@@ -225,11 +257,16 @@
           <label class="f"><span>ミートURL（https://）</span><input class="in" type="url" name="meet" value="${c.meet_url || ''}" placeholder="https://meet.google.com/..."></label>
           <label class="f"><span>メモ（本人に表示）</span><input class="in" name="note" maxlength="300" value="${c.session_note || ''}"></label><p class="err" id="se-err"></p><button class="btn pri sm" type="submit">保存</button><p class="mute">前日までに自動でリマインドがチャットに届きます。</p></form>
         <form class="card stack" id="pl-f"><p class="eyebrow">プラン</p><label class="f"><span>プラン</span><select class="in" name="plan">${Object.keys(C.PL).map(k => h`<option value="${k}"${c.plan === k ? raw(' selected') : ''}>${C.PL[k]}</option>`)}</select></label>
-          <p class="mute">変更すると、テーマの数・チャット・承認方式がすぐ切り替わります。</p><button class="btn sm" type="submit">プランを変更</button></form></div>`);
+          <p class="mute">変更したら、テーマの数・チャット・承認の方法がすぐ切り替わります。</p><button class="btn sm" type="submit">プランを変更</button></form>
+        <form class="card stack" id="ct-f" novalidate><p class="eyebrow">契約とGoogleログイン</p>
+          <label class="f"><span>契約の状態</span><select class="in" name="status"><option value="active"${c.contract_status !== 'paused' ? raw(' selected') : ''}>契約中（ログインできる）</option><option value="paused"${c.contract_status === 'paused' ? raw(' selected') : ''}>停止中（ログインできない）</option></select></label>
+          <label class="f"><span>Googleログインに使うメール</span><input class="in" type="email" name="email" value="${c.contract_email || ''}" placeholder="${c.email}"></label>
+          <p class="mute">${c.google_linked ? 'Googleアカウントと紐づいています。メールを変えると、紐づけが外れます。' : '空のときは、登録メールと同じGoogleアカウントだけ入れます。'}　契約中の人だけがGoogleで入れます。自動での新規登録はありません。</p><p class="err" id="ct-err"></p><button class="btn sm" type="submit">保存</button></form></div>`);
       $('#se-f').addEventListener('submit', e => {
         e.preventDefault(); const f = e.currentTarget, b = $('button', f); Q.busy(b, true);
         Q.put('/k/clients/' + cur.id + '/session', { at: f.elements.at.value, meet: f.elements.meet.value.trim(), note: f.elements.note.value.trim() }).then(j => { Q.busy(b, false); if (!j.ok) return ($('#se-err').textContent = j.error === 'url' ? 'URLは https:// から入れてください' : '日時を確認してください'); Q.toast('保存しました'); load(); });
       });
+      $('#ct-f').addEventListener('submit', e => { e.preventDefault(); const f = e.currentTarget; Q.put('/k/clients/' + cur.id + '/contract', { status: f.elements.status.value, email: f.elements.email.value.trim() }).then(j => { if (!j.ok) return ($('#ct-err').textContent = j.error === 'email' ? 'メールの形式を確認してください' : j.error === 'exists' ? 'このメールは、ほかの人が使っています' : '保存できませんでした'); Q.toast('保存しました'); load(); }); });
       $('#pl-f').addEventListener('submit', e => { e.preventDefault(); Q.put('/k/clients/' + cur.id + '/plan', { plan: e.currentTarget.elements.plan.value }).then(j => { if (!j.ok) return Q.toast(Q.errMsg(j), 'error'); Q.toast('プランを変更しました'); C.load(); load(); }); });
     }
   }

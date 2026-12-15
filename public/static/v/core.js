@@ -19,11 +19,13 @@
   Q.api = (method, path, body) => {
     const opt = { method, headers: { 'X-QC': '1' }, credentials: 'same-origin' };
     if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
-    return fetch('/api' + path, opt).then(r => r.json().catch(() => ({ ok: false, error: 'server' })).then(j => {
+    const once = () => fetch('/api' + path, opt).then(r => r.json().catch(() => ({ ok: false, error: 'server' })).then(j => {
       j.status = r.status;
       if (r.status === 401 && !/^\/(auth\/|me$)/.test(path) && Q.authLost) Q.authLost();
       return j;
-    })).catch(() => ({ ok: false, error: 'network', status: 0 }));
+    }));
+    // 読むだけの通信は、つながらなかったときに1回だけ自動でやり直す（書き込みは二重にならないよう、やり直さない）
+    return once().catch(() => (method === 'GET' ? new Promise(res => setTimeout(res, 700)).then(once) : Promise.reject())).catch(() => ({ ok: false, error: 'network', status: 0 }));
   };
   Q.get = p => Q.api('GET', p);
   Q.post = (p, b) => Q.api('POST', p, b || {});
@@ -94,7 +96,7 @@
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 2800);
   };
   Q.errMsg = (j, map) => {
-    const m = Object.assign({ network: '通信できませんでした。電波をご確認ください', server: '一時的なエラーです。少し待ってからもう一度', too_many: '操作が続きました。少し待ってからお試しください', forbidden: '権限がありません' }, map || {});
+    const m = Object.assign({ network: '通信できませんでした。電波をご確認ください', server: '一時的なエラーです。少し待ってからもう一度', too_many: '操作が続きました。少し待ってからお試しください', forbidden: '権限がありません', db_not_configured: 'データの保存先がまだ設定されていません。管理する人にお知らせください', db_setup: 'サーバーを準備しています。少し待ってからもう一度お試しください' }, map || {});
     return m[j && j.error] || 'うまくいきませんでした。もう一度お試しください';
   };
 
@@ -150,4 +152,17 @@
     if (Q.reduced || !to) { el.textContent = to; return; }
     const t0 = performance.now(); const f = n => { const p = Math.min(1, (n - t0) / (ms || 700)); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f);
   };
+
+  /* 通信が切れたときの帯（つながったら自動で消える） */
+  (function () {
+    let bar = null, t = null;
+    const show = (on, msg) => {
+      if (!bar) { bar = document.createElement('div'); bar.className = 'netbar'; bar.setAttribute('role', 'status'); bar.setAttribute('aria-live', 'polite'); document.body.appendChild(bar); }
+      clearTimeout(t); if (msg) bar.textContent = msg; bar.classList.toggle('on', on);
+      if (!on) t = setTimeout(() => { if (bar && !bar.classList.contains('on')) bar.textContent = ''; }, 400);
+    };
+    window.addEventListener('offline', () => show(true, '電波がつながっていません。つながると自動で戻ります'));
+    window.addEventListener('online', () => { show(true, 'つながりました'); setTimeout(() => show(false), 1800); });
+    if (!navigator.onLine) document.addEventListener('DOMContentLoaded', () => show(true, '電波がつながっていません。つながると自動で戻ります'));
+  })();
 })();

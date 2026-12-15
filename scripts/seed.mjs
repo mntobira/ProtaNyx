@@ -112,6 +112,11 @@ msg('p2', 'client', '最近ちょっと忙しくて、手が止まっていま�
 msg('light', 'client', '朝走るの、今週は難しそうです', 60 * 5)
 out.push(`UPDATE messages SET is_read=0 WHERE sender_role='client' AND created_at>'${new Date(Date.now() - 60 * 6 * 60000).toISOString()}' AND user_id=${id.light};`)
 out.push(`UPDATE messages SET is_read=0 WHERE sender_role='client' AND user_id=${id.p2};`)
+
+// 全員が谷コーチと会話できる（まだ会話がない人には、コーチからのあいさつを置く）
+msg('solo', 'coach', '田中さん、はじめまして。コーチの谷です。次のセッションまで、ここでいつでも相談してください。', 60 * 30)
+msg('p1', 'coach', '高橋さん、英語の目標、いいですね。まず今週やってみたいことを、ひとことで教えてください。', 60 * 28)
+msg('p3', 'coach', '渡辺さん、明日のセッションを楽しみにしています。話したいことを1つ、決めておいてくださいね。', 60 * 20)
 // アンケート
 const sv = (k, jid, r, c, g, w) => ins('surveys', { user_id: id[k], journal_id: jid, rating: r, confidence: c, gain: g, wish: w })
 sv('hana', 1, 5, 4, '夜を朝に置き換える発想が新鮮だった', 'もう少し数字の見方も知りたい')

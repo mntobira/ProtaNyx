@@ -7,7 +7,10 @@
   const LV = { high: '要対応', mid: '注意', low: '順調' };
   C.PL = PL; C.LV = LV; C.X = raw('<button class="x" data-x aria-label="閉じる">' + Q.ic.x + '</button>');
   C.safeUrl = u => (/^https?:\/\/[^\s]+$/i.test(u || '') ? u : '');
-  C.empty = (kind, t) => h`<div class="empty">${raw(Q.art.empty(kind))}<p>${t}</p></div>`;
+  C.empty = (kind, t) => {
+    const retry = t === '読み込めませんでした。';
+    return h`<div class="empty">${raw(Q.art.empty(kind))}<p>${retry ? '読み込めませんでした。電波を確かめて、もう一度ためしてください。' : t}</p>${retry ? h`<button class="btn sm" style="margin-top:12px" data-do="reloadPage">もう一度読み込む</button>` : ''}</div>`;
+  };
   C.skel = id => h`<div id="${id}"><div class="skel"></div></div>`;
   C.utc = s => s.replace(' ', 'T') + (/Z$/.test(s) ? '' : 'Z');
   C.nowLocal = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16);
@@ -37,6 +40,7 @@
     const v = C.views[C.view] || C.views.queue, y = scrollY; v(C.arg); if (keep === true) scrollTo(0, y); else scrollTo(0, 0);
   };
   document.addEventListener('click', e => { const el = e.target.closest('[data-do]'); if (!el || el.tagName === 'SELECT') return; const f = C.acts[el.dataset.do]; if (f) { e.preventDefault(); f(el, e); } });
+  C.acts.reloadPage = () => location.reload();
   C.acts.logout = () => Q.post('/auth/logout').then(() => { location.href = '/'; });
   C.acts.copy = el => { (navigator.clipboard ? navigator.clipboard.writeText(el.dataset.t) : Promise.reject()).then(() => Q.toast('コピーしました'), () => Q.toast('コピーできませんでした', 'error')); };
   C.acts.copyEl = el => { const t = ($(el.dataset.src) || {}).textContent || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => Q.toast('コピーしました'), () => Q.toast('コピーできませんでした', 'error')); };
@@ -107,7 +111,11 @@
     Q.post('/k/stack/run', { items }).then(j => {
       Q.busy(el, false);
       if (!j.ok) return Q.toast(Q.errMsg(j, { state: 'すでに処理されています' }), 'error');
-      Q.toast(`承認${j.approved}件・差し戻し${j.returned}件`); C.reload();
+      Q.toast(`承認${j.approved}件・差し戻し${j.returned}件`);
+      // 処理したカードが、横へ流れて消えてから一覧を更新する
+      const done = $$('.st-card').filter(c => $('[data-do=stChk]', c).checked);
+      if (Q.reduced || !done.length) return C.reload();
+      done.forEach((c, i) => { c.style.animationDelay = (i * 60) + 'ms'; c.classList.add('leave'); const r = c.getBoundingClientRect(); setTimeout(() => Q.fx && Q.fx.spark(r.right - 30, r.top + r.height / 2, 7), i * 60); }); setTimeout(() => C.reload(), 480 + done.length * 60);
     });
   };
 
@@ -131,34 +139,63 @@
   };
 
   /* ===== 相談（チャット） ===== */
+  const utcS = x => (/Z$/.test(x) ? x : String(x).replace(' ', 'T') + 'Z');
+  const linkify = t => raw(Q.esc(t).replace(/https?:\/\/[^\s<]+/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>'));
+  const dayOf = iso => { const d = new Date(utcS(iso)); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; };
+  const hmOf = iso => { const d = new Date(utcS(iso)); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const cBubble = m => h`<div class="msg ${m.sender_role === 'coach' ? 'me' : 'them'}${m.auto ? ' auto' : ''}${m.pending ? ' pend' : ''}">${linkify(m.body)}<small>${m.auto ? '自動送信・' : ''}${m.pending ? '送信中' : hmOf(m.created_at)}${m.sender_role === 'coach' && m.is_read ? '・既読' : ''}</small></div>`;
+  const cBubbles = msgs => { let last = ''; const out = []; msgs.forEach(m => { const d = dayOf(m.created_at); if (d !== last) { last = d; out.push(h`<p class="day"><span>${d}</span></p>`); } out.push(cBubble(m)); }); return out; };
+  let inboxTimer = 0, convoTimer = 0;
   C.views.chat = id => {
+    clearInterval(inboxTimer); clearInterval(convoTimer);
     if (id) return convo(+id);
-    Q.mount(root, C.shell('chat', h`${C.head('CHAT', '相談', 'クライアントごとの会話です。未読が上に並びます。')}<div id="ib-box">${C.skel('ib-sk')}</div>`));
-    Q.get('/k/inbox').then(j => {
-      const box = $('#ib-box'); if (!box) return;
+    Q.mount(root, C.shell('chat', h`${C.head('CHAT', '相談', 'クライアントごとの会話です。未読が上に並びます。新しいメッセージは自動で届きます。')}<div id="ib-box">${C.skel('ib-sk')}</div>`));
+    let sig = '';
+    const load = () => Q.get('/k/inbox').then(j => {
+      const box = $('#ib-box'); if (!box) return clearInterval(inboxTimer);
       if (!j.ok) return Q.mount(box, C.empty('lock', '読み込めませんでした。'));
-      Q.mount(box, j.items.length ? j.items.map(c => h`<a class="cl-row" href="#/chat/${c.id}"><span class="av">${c.name.slice(0, 1)}</span>
-        <span style="min-width:0"><b>${c.name}</b> <span class="tag">${PL[c.plan]}</span>${c.unread ? h` <span class="badge">${c.unread}</span>` : ''}<br><span class="mute ell">${c.last_body ? (c.last_role === 'coach' ? 'あなた：' : '') + c.last_body : 'まだ会話はありません'}</span></span>
-        <span class="cl-meta">${c.last_at ? Q.rel(c.last_at) : ''}</span></a>`) : C.empty('chat', 'クライアントがいません。'));
+      const s = JSON.stringify(j.items.map(c => [c.id, c.last_at, c.unread])); if (s === sig) return; sig = s;
+      Q.mount(box, j.items.length ? j.items.map(c => h`<a class="cl-row${c.unread ? ' unr' : ''}" href="#/chat/${c.id}"><span class="av">${c.name.slice(0, 1)}</span>
+        <span style="min-width:0"><b>${c.name}</b> <span class="tag">${PL[c.plan]}</span>${c.unread ? h` <span class="badge">${c.unread}</span>` : ''}<br><span class="mute ell">${c.last_body ? (c.last_role === 'coach' ? 'あなた：' : '') + c.last_body : 'まだ会話はありません。声をかけてみましょう'}</span></span>
+        <span class="cl-meta">${c.last_at ? Q.rel(utcS(c.last_at)) : ''}</span></a>`) : C.empty('chat', 'クライアントがいません。'));
     });
+    load(); inboxTimer = setInterval(() => { if (!document.hidden) load(); }, 8000);
   };
   const convo = id => {
     Q.mount(root, C.shell('chat', h`<a class="link-btn" href="#/chat">${raw(Q.ic.back)} 相談一覧</a><div style="margin-top:14px">${C.skel('cv-sk')}</div>`));
-    const draw = j => {
+    let msgs = [], sig = '', sending = false, built = false;
+    const near = () => innerHeight + scrollY > document.body.scrollHeight - 160;
+    const paint = force => {
+      const list = $('#cv-list'); if (!list) return;
+      const s = msgs.map(m => m.id + ':' + (m.is_read ? 1 : 0)).join(','); if (!force && s === sig) return; sig = s; const stick = force || near();
+      Q.mount(list, msgs.length ? cBubbles(msgs) : h`<p class="mute chat-none">まだ会話はありません。最初の声かけを送ってみましょう。</p>`);
+      if (stick) scrollTo(0, document.body.scrollHeight);
+    };
+    const build = j => {
       const box = $('#cv-sk'); if (!box) return;
       if (!j.ok) return Q.mount(box, C.empty('lock', '見つかりません。'));
+      built = true;
       Q.mount(box, h`<div class="ph" style="margin-top:0"><div><p class="eyebrow">${PL[j.plan]}</p><h1 class="h1">${j.name}</h1></div><a class="btn sm" href="#/client/${id}">カルテ</a></div>
-        ${j.planChat ? '' : h`<p class="ai-box" style="margin-bottom:12px">このプランはチャット対象外ですが、コーチからは送れます。</p>`}
-        <section class="card"><div class="chat">${j.messages.length ? j.messages.map(m => h`<div class="msg ${m.sender_role === 'coach' ? 'me' : 'them'}">${m.body}<small>${m.auto ? '自動送信・' : ''}${Q.rel(m.created_at)}</small></div>`) : h`<p class="mute">まだ会話はありません。</p>`}</div></section>
+        <section class="card"><div class="chat" id="cv-list" aria-live="polite"></div></section>
         ${j.nudge ? h`<div class="ai-box" style="margin:12px 0"><b>声かけ案：</b>${j.nudge} <button class="btn sm ghost" data-do="useNudge" data-t="${j.nudge}">入力欄に入れる</button></div>` : ''}
-        <form class="composer" id="cc-f"><textarea name="b" rows="2" maxlength="800" placeholder="返信を書く" aria-label="返信"></textarea><button class="btn pri sm" type="submit">送る</button></form>`);
-      $('#cc-f').addEventListener('submit', e => {
-        e.preventDefault(); const f = e.currentTarget, v = f.elements.b.value.trim(); if (!v) return;
-        Q.post('/k/clients/' + id + '/chat', { body: v }).then(r => { if (!r.ok) return Q.toast(Q.errMsg(r), 'error'); Q.get('/k/clients/' + id + '/messages').then(draw); });
+        <form class="composer" id="cc-f"><textarea name="b" rows="2" maxlength="800" placeholder="返信を書く（Ctrl＋Enterで送信）" aria-label="返信"></textarea><button class="btn pri sm" type="submit">送る</button></form><p class="err" id="cc-err" role="alert"></p>`);
+      const f = $('#cc-f'), ta = f.elements.b;
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); } });
+      f.addEventListener('submit', e => {
+        e.preventDefault(); const v = ta.value.trim(); if (!v || sending) return; sending = true; $('#cc-err').textContent = '';
+        const tmp = { id: 'tmp', sender_role: 'coach', body: v, created_at: new Date().toISOString(), pending: true };
+        msgs = msgs.concat(tmp); paint(true); ta.value = '';
+        Q.post('/k/clients/' + id + '/chat', { body: v }).then(r => {
+          if (!r.ok) { sending = false; msgs = msgs.filter(m => m !== tmp); paint(true); ta.value = v; return ($('#cc-err').textContent = Q.errMsg(r)); }
+          Q.get('/k/clients/' + id + '/messages').then(k => { sending = false; if (k.ok) { msgs = k.messages; paint(true); } });
+        });
       });
-      scrollTo(0, document.body.scrollHeight);
     };
-    Q.get('/k/clients/' + id + '/messages').then(j => { draw(j); C.load(); });
+    const fetchMsgs = first => Q.get('/k/clients/' + id + '/messages').then(j => {
+      if (first) build(j); if (!j.ok || sending || !$('#cv-list')) return; msgs = j.messages; paint(first);
+    });
+    fetchMsgs(true).then(() => C.load());
+    convoTimer = setInterval(() => { if (!$('#cv-list')) return clearInterval(convoTimer); if (!document.hidden) fetchMsgs(false); }, 5000);
   };
   C.acts.useNudge = el => { const t = $('#cc-f textarea'); if (t) { t.value = el.dataset.t; t.focus(); } };
 
@@ -181,7 +218,7 @@
   const TIMES = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00', '17:00', '19:00', '20:00'];
   C.views.schedule = () => {
     const today = C.nowLocal().slice(0, 10);
-    Q.mount(root, C.shell('schedule', h`${C.head('SCHEDULE', '日程', '空き枠を出すと、クライアントが自分で予約します。前日までに自動でリマインドが届きます。')}
+    Q.mount(root, C.shell('schedule', h`${C.head('SCHEDULE', '日程', '空き枠を出したら、クライアントが自分で予約します。前日までに自動でリマインドが届きます。')}
       <form class="card stack" id="sl-f" novalidate><p class="eyebrow">空き枠を追加</p>
         <div class="grid2"><label class="f"><span>日付</span><input class="in" type="date" name="d" min="${today}" value="${Q.addDays(today, 1)}"></label>
         <label class="f"><span>1枠の長さ</span><select class="in" name="m"><option value="30">30分</option><option value="45">45分</option><option value="60" selected>60分</option><option value="90">90分</option></select></label></div>
@@ -255,7 +292,7 @@
         <section class="card stack"><p class="eyebrow">いまの数字</p>
           <div class="kv"><div><p class="mute">本人の満足度</p><p class="num">${num(j.client.rating)}<small>/5</small></p></div><div><p class="mute">自信度</p><p class="num">${num(j.client.confidence)}<small>/5</small></p></div></div>
           <div class="kv"><div><p class="mute">返信の中央値</p><p class="num">${num(j.reply.medianHours)}<small>時間</small></p></div><div><p class="mute">承認までの平均</p><p class="num">${num(j.review.avgHours)}<small>時間</small></p></div><div><p class="mute">直近30日の面談</p><p class="num">${j.sessions30}<small>回</small></p></div></div>
-          ${f ? h`<div class="ai-box"><b>次に磨くところ：${f.label}</b>（平均${f.score}）<br>${f.hint}</div>` : h`<p class="mute">KPTを2回以上つけると、磨くところが出ます。</p>`}
+          ${f ? h`<div class="ai-box"><b>次に磨くところ：${f.label}</b>（平均${f.score}）<br>${f.hint}</div>` : h`<p class="mute">KPTを2回以上つけたら、磨くところが出ます。</p>`}
           ${j.words.length ? h`<p class="mute">振り返りに繰り返し出る言葉：${j.words.map(w => `「${w.w}」×${w.n}`).join('、')}</p>` : ''}</section></div>
         <form class="card stack" id="kp-f" style="margin-top:16px" novalidate><p class="eyebrow">今日のセッションを振り返る</p>
           <div class="grid2"><label class="f"><span>相手（任意）</span><select class="in" name="u"><option value="">指定しない</option>${C.D.clients.map(c => h`<option value="${c.id}">${c.name}</option>`)}</select></label>

@@ -5,7 +5,7 @@
   'use strict';
   const M = (Q.map = {});
   let uidn = 0;
-  const INK = '#F4EEF6', SEP = '#8E94BA', PAR = '#171E3F', BLU = '#FFD98A', PK2 = '#FF8DB7', OR = '#FFB84D', YL = '#FFC857', PU = '#8A63D2', SLT = '#5F6A9E', DK = '#24103F', VER = YL;
+  const INK = '#F4EEF6', SEP = '#8E94BA', PAR = '#171E3F', BLU = '#FFC1D9', PK2 = '#FF8DB7', OR = '#FFB84D', YL = '#FFC857', PU = '#8A63D2', SLT = '#5F6A9E', DK = '#24103F', VER = YL;
   const rng = seed => { let s = (seed * 9301 + 49297) % 233280 || 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
   const f1 = n => (+n).toFixed(1);
   const esc = Q.esc;
@@ -39,7 +39,7 @@
     <path d="M0 -26V-1" stroke="${INK}" stroke-width="1.3"/><path d="M12 -23Q27 -12 25 -2H1z" fill="#FFEAF2" stroke="${DK}" stroke-width="1"/><path d="M-1.5 -20Q-17 -11 -17 -2H-1.5z" fill="#FFD3E2" stroke="${DK}" stroke-width="1"/>
     <path d="M17.5 -12.5v6M14.5 -9.5h6" stroke="${PK2}" stroke-width="1.5"/><path d="M0 -26l8 2.2L0 -21.5z" fill="${YL}"/>
     <path d="M-23 0H27Q22 9 12 10H-12Q-19 8 -23 0z" fill="${PU}" stroke="${INK}" stroke-width="1"/><path d="M-19 3.5H23" stroke="${INK}" stroke-width=".7" opacity=".6"/></g>
-    <path d="M-30 13q5 -3 10 0t10 0t10 0t10 0t10 0" fill="none" stroke="${BLU}" stroke-width=".9" opacity=".8"/></g>`;
+    <path d="M-30 13q5 -3 10 0t10 0t10 0t10 0t10 0" fill="none" stroke="${BLU}" stroke-width=".9" opacity=".8"/><ellipse class="wk" cx="0" cy="12" rx="16" ry="2.6"/><ellipse class="wk b" cx="0" cy="12" rx="16" ry="2.6"/></g>`;
   const monster = (x, y, s) => `<g transform="translate(${f1(x)} ${f1(y)}) scale(${s})" opacity=".5" fill="none" stroke="${SEP}" stroke-width="1" stroke-linecap="round">
     <path d="M0 0q6 -15 14 -1t14 -1t14 -1" /><path d="M0 0q-4 -8 -2 -16q1 -6 7 -7q6 0 6 5q0 4 -4 4" /><circle cx="3" cy="-17" r=".9" fill="${SEP}" stroke="none"/><path d="M-6 -14l-5 -2M-6 -12l-5 1" /><path d="M-6 2q10 5 20 0t20 0t20 0" stroke="${BLU}" /></g>`;
   const compass = (cx, cy, R) => {
@@ -70,7 +70,7 @@
       const c = M.chapter(n), pc = M.chapter(n - 1);
       if (c.index !== pc.index) out.push({ kind: 'chapter', no: c.no, name: c.name });
       const d = r.done_at ? Q.md(new Date(new Date(r.done_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)) : '';
-      out.push({ kind: first ? 'first' : 'step', d, text: first ? `「${r.title}」を終えた。「${nm(r.node_id)}」の岸に、最初の旗が立った。` : `「${r.title}」を終えた。「${nm(r.node_id)}」に、また旗が立った。`, minutes: r.minutes });
+      out.push({ kind: first ? 'first' : 'step', d, text: first ? `「${r.title}」を終えた。「${nm(r.node_id)}」の岸に最初の旗が立った。` : `「${r.title}」を終えた。「${nm(r.node_id)}」にまた旗が立った。`, minutes: r.minutes });
     });
     return out;
   };
@@ -78,14 +78,14 @@
   /* ---- 配置：スタート（左下）→ 各テーマ → 目標（右上）を、うねる航路で結ぶ ---- */
   const layout = (n, W, H, pad, safeB, safeT) => {
     pad = pad || 0; H = H - (safeB || 0); const wide = W > 500, span = W - pad;
-    const port = { x: pad + span * (wide ? .15 : .17), y: H - (wide ? Math.max(92, H * .13) : 112) }, goal = { x: W - (wide ? Math.max(120, span * .1) : 92), y: Math.max(safeT ? safeT + 60 : 0, wide ? Math.max(128, H * .2) : 124) };
+    const port = { x: pad + span * (wide ? .15 : .17), y: H - (wide ? Math.max(92, H * .13) : (safeT ? 96 : 112)) }, goal = { x: W - (wide ? Math.max(120, span * .1) : 92), y: safeT && !wide ? safeT + 48 : Math.max(safeT ? safeT + 60 : 0, wide ? Math.max(128, H * .2) : 124) };
     const dx = goal.x - port.x, dy = goal.y - port.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len, off = wide ? Math.min(120, 50 + span * .05) : 62;
     const pts = [];
     for (let i = 0; i < n; i++) {
       const t = (i + 1) / (n + 1) * (0.94) + 0.03, sgn = i % 2 ? 1 : -1;
       pts.push({ x: port.x + dx * t + nx * off * sgn * (n < 3 ? 1.1 : 1), y: port.y + dy * t + ny * off * sgn * (n < 3 ? 1.1 : 1) });
     }
-    if (safeT) pts.forEach(q => { q.y = Math.max(q.y, safeT + 125); });
+    if (safeT) pts.forEach(q => { q.y = Math.max(q.y, safeT + 62); });
     return { port, goal, pts };
   };
   M.layout = layout;
@@ -110,9 +110,9 @@
     const FR = `filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"`;
     let s = `<defs>
       <radialGradient id="${id}-bg" cx=".55" cy=".4" r=".95"><stop offset="0" stop-color="#1B2354"/><stop offset=".55" stop-color="#0E1334"/><stop offset="1" stop-color="#060919"/></radialGradient>
-      <linearGradient id="${id}-iw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE29A"/><stop offset=".55" stop-color="#FFC857"/><stop offset="1" stop-color="#C98A1E"/></linearGradient>
+      <linearGradient id="${id}-iw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC9DE"/><stop offset=".55" stop-color="#FF8DB7"/><stop offset="1" stop-color="#B5497A"/></linearGradient><linearGradient id="${id}-iw0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC9DE"/><stop offset=".55" stop-color="#FF8DB7"/><stop offset="1" stop-color="#B5497A"/></linearGradient><linearGradient id="${id}-iw1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#DCCBFF"/><stop offset=".55" stop-color="#A98BFF"/><stop offset="1" stop-color="#5B3FA8"/></linearGradient><linearGradient id="${id}-iw2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C2F6E3"/><stop offset=".55" stop-color="#5FD6A6"/><stop offset="1" stop-color="#1F7F6B"/></linearGradient><linearGradient id="${id}-iw3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#CDE3FF"/><stop offset=".55" stop-color="#7FB2FF"/><stop offset="1" stop-color="#3A5FB5"/></linearGradient>
       <linearGradient id="${id}-gw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE48F"/><stop offset=".5" stop-color="#FFB04F"/><stop offset="1" stop-color="#FFC857"/></linearGradient>
-      <radialGradient id="${id}-gl"><stop offset="0" stop-color="#FFC857" stop-opacity=".42"/><stop offset="1" stop-color="#FFC857" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}-gl"><stop offset="0" stop-color="#FF8DB7" stop-opacity=".42"/><stop offset="1" stop-color="#FF8DB7" stop-opacity="0"/></radialGradient>
       <radialGradient id="${id}-yl"><stop offset="0" stop-color="#FFC857" stop-opacity=".5"/><stop offset="1" stop-color="#FFC857" stop-opacity="0"/></radialGradient>
       <radialGradient id="${id}-vg" cx=".5" cy=".5" r=".72"><stop offset=".6" stop-color="#03050F" stop-opacity="0"/><stop offset="1" stop-color="#03050F" stop-opacity=".62"/></radialGradient>
       <filter id="${id}-br" ${FR}><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="2" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="4.5" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".7 .06" numOctaves="2" seed="5" result="s"/><feColorMatrix in="s" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.5 1.55" result="m"/><feComposite in="d" in2="m" operator="in"/></filter>
@@ -123,7 +123,7 @@
 
     /* 1 夜の海 */
     s += `<rect width="${W}" height="${H}" fill="url(#${id}-bg)"/>`;
-    s += `<circle cx="${f1(L.goal.x)}" cy="${f1(L.goal.y)}" r="${f1(Math.min(W, H) * .5)}" fill="url(#${id}-gl)" opacity=".7"/><circle cx="${f1(L.port.x)}" cy="${f1(L.port.y)}" r="${f1(Math.min(W, H) * .42)}" fill="url(#${id}-yl)" opacity=".28"/>`;
+    s += `<circle cx="${f1(L.goal.x)}" cy="${f1(L.goal.y)}" r="${f1(Math.min(W, H) * .5)}" class="gl" fill="url(#${id}-gl)" opacity=".7"/><circle cx="${f1(L.port.x)}" cy="${f1(L.port.y)}" r="${f1(Math.min(W, H) * .42)}" fill="url(#${id}-yl)" opacity=".28"/>`;
     let stars = ''; for (let i = 0; i < (wide ? 46 : 30); i++) { const x = rr0() * W, y = rr0() * H, r = .5 + rr0() * 1.3; stars += `<circle class="${i % 5 === 0 ? 'tw' : ''}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${i % 3 ? '#FFFFFF' : YL}" opacity="${(.25 + rr0() * .5).toFixed(2)}" style="animation-delay:${(rr0() * 4).toFixed(1)}s"/>`; }
     s += stars;
 
@@ -148,8 +148,8 @@
       const { b, p } = it, r = rn(b.id || i + 1), lit = b.stars > 0, rx = it.r0, ry = it.r0 * .78;
       const path = blob(p.x, p.y, rx, ry, r, 14);
       if (lit) {
-        islLit += `<g class="isl lit" style="animation-delay:${(i * .12).toFixed(2)}s"><path d="${path}" fill="url(#${id}-iw)" stroke="${DK}" stroke-width="1.4" stroke-linejoin="round"/><path d="M${f1(p.x - rx * .55)} ${f1(p.y - ry * .35)}Q${f1(p.x)} ${f1(p.y - ry * .85)} ${f1(p.x + rx * .55)} ${f1(p.y - ry * .3)}" fill="none" stroke="${YL}" stroke-width="${f1(3 + Math.min(b.stars, 10) * .5)}" stroke-linecap="round" opacity=".6"/></g>`;
-        inkLayer += `<circle cx="${f1(p.x)}" cy="${f1(p.y)}" r="${f1(rx * 2)}" fill="url(#${id}-gl)"/>`;
+        islLit += `<g class="isl lit" style="animation-delay:${(i * .12).toFixed(2)}s"><path d="${path}" fill="url(#${id}-iw${i % 4})" stroke="${DK}" stroke-width="1.4" stroke-linejoin="round"/><path d="M${f1(p.x - rx * .55)} ${f1(p.y - ry * .35)}Q${f1(p.x)} ${f1(p.y - ry * .85)} ${f1(p.x + rx * .55)} ${f1(p.y - ry * .3)}" fill="none" stroke="${YL}" stroke-width="${f1(3 + Math.min(b.stars, 10) * .5)}" stroke-linecap="round" opacity=".6"/></g>`;
+        inkLayer += `<circle cx="${f1(p.x)}" cy="${f1(p.y)}" r="${f1(rx * 2)}" class="gl" fill="url(#${id}-gl)"/>`;
       } else {
         islDim += `<g class="isl" style="animation-delay:${(i * .12).toFixed(2)}s"><path d="${path}" fill="url(#${id}-dt)" stroke="${BLU}" stroke-opacity=".75" stroke-width="1.2" stroke-dasharray="3 4"/></g>`;
         inkLayer += `<text x="${f1(p.x)}" y="${f1(p.y + 7)}" text-anchor="middle" fill="${BLU}" opacity=".8" style="font:600 22px var(--latin)">?</text>`;
@@ -213,15 +213,15 @@
     const sb = o.safeB || 0, st0 = o.safeT || 0, cc = { x: W - (wide ? 84 : 70), y: H - sb - (wide ? 84 : 92) };
     if (!bare) {
       s += `<rect x="${pad + 8}" y="8" width="${W - 16 - pad}" height="${H - 16}" rx="10" fill="none" stroke="${BLU}" stroke-opacity=".35" stroke-width="1"/>`;
-      s += compass(cc.x, cc.y, wide ? 36 : 32);
-      const gt = o.goal || '目標が未設定です', lines = [], cp = !wide && st0 > 0, per = cp ? 13 : 11, mx = cp ? 2 : 3; for (let i = 0; i < gt.length && lines.length < mx; i += per) lines.push(gt.slice(i, i + per));
+      const cp = !wide && st0 > 0; if (!cp) s += compass(cc.x, cc.y, wide ? 36 : 32);
+      const gt = o.goal || '目標が未設定です', lines = [], per = cp ? 13 : 11, mx = cp ? 2 : 3; for (let i = 0; i < gt.length && lines.length < mx; i += per) lines.push(gt.slice(i, i + per));
       if (gt.length > per * mx) lines[mx - 1] = lines[mx - 1].slice(0, per - 1) + '…';
       const cw = Math.max(...lines.map(l => l.length)) * (cp ? 12 : 13.5) + 40, ch = (cp ? 8 : 24) + lines.length * (cp ? 17 : 18) + 12;
-      s += `<g transform="translate(${pad + 26} ${st0 + 22})"><rect width="${f1(cw)}" height="${ch}" rx="8" fill="${DK}" fill-opacity=".82" stroke="${BLU}" stroke-opacity=".6" stroke-width="1"/><path d="M0 8Q0 0 8 0H12V${ch}H8Q0 ${ch} 0 ${ch - 8}z" fill="${PK2}"/>
+      s += `<g transform="translate(${pad + 26} ${cp ? 12 : st0 + 22})"><rect width="${f1(cw)}" height="${ch}" rx="8" fill="${DK}" fill-opacity=".82" stroke="${BLU}" stroke-opacity=".6" stroke-width="1"/><path d="M0 8Q0 0 8 0H12V${ch}H8Q0 ${ch} 0 ${ch - 8}z" fill="${PK2}"/>
         ${cp ? '' : `<text x="${f1(cw / 2 + 6)}" y="17" text-anchor="middle" style="font:700 10.5px var(--sans);letter-spacing:.3em" fill="${YL}">航海図</text>`}${lines.map((l, i) => `<text x="${f1(cw / 2 + 6)}" y="${(cp ? 22 : 38) + i * (cp ? 17 : 18)}" text-anchor="middle" style="font:700 ${cp ? 12 : 13}px var(--serif);letter-spacing:.05em" fill="${INK}">${esc(l)}</text>`).join('')}</g>`;
       const chp = M.chapter(total), rib = `${chp.no}　${chp.name}`, rw = rib.length * 14 + 40;
       const rhit = inter ? ` class="node" tabindex="0" role="button" aria-label="この地図の記録を開く" data-do="mapStory"` : '';
-      s += `<g${rhit} transform="translate(${pad + 26} ${H - sb - 54})"><g filter="url(#${id}-bs)" opacity=".55"><path d="M-4 0H${rw + 4}L${rw - 8} 15L${rw + 4} 30H-4L8 15z" fill="${PK2}"/></g><path d="M0 2H${rw}L${rw - 10} 15L${rw} 28H0L10 15z" fill="${PK2}"/><text x="${f1(rw / 2)}" y="19.5" text-anchor="middle" style="font:700 12.5px var(--serif);letter-spacing:.1em" fill="#2A1030">${esc(rib)}</text></g>`;
+      if (!cp || H - sb > 400) s += `<g${rhit} transform="translate(${pad + 26} ${H - sb - 54})"><g filter="url(#${id}-bs)" opacity=".55"><path d="M-4 0H${rw + 4}L${rw - 8} 15L${rw + 4} 30H-4L8 15z" fill="${PK2}"/></g><path d="M0 2H${rw}L${rw - 10} 15L${rw} 28H0L10 15z" fill="${PK2}"/><text x="${f1(rw / 2)}" y="19.5" text-anchor="middle" style="font:700 12.5px var(--serif);letter-spacing:.1em" fill="#2A1030">${esc(rib)}</text></g>`;
     }
     s += `<rect width="${W}" height="${H}" fill="url(#${id}-vg)" pointer-events="none"/>`;
 
@@ -255,7 +255,7 @@
         const cwc = r.k === 'vision' ? r.cw : (ch.length >= perRow ? r.cw : Math.min(300, (W - GX * 2) / Math.max(1, ch.length))), maxChars = Math.max(4, Math.floor((cwc - 8) / FS)), top0 = yy, cy = top0 + 32; let ml = 1;
         ch.forEach((it, i) => {
           it.lines = wrapT(it.title, maxChars); ml = Math.max(ml, it.lines.length);
-          it.x = W / 2 + (i - (ch.length - 1) / 2) * cwc; it.cwc = cwc; it.y = cy;
+          it.x = W / 2 + (i - (ch.length - 1) / 2) * cwc; it.cwc = cwc; it.y = cy; it.ri = ri;
           it.r = r.k === 'vision' ? (wide ? 34 : 31) : Math.min(wide ? 27 : 25, 17 + Math.min(it.pr.o, 8) * 1.2); pos[(it.theme ? 't' : '') + it.id] = it;
         });
         yy = ch.length ? cy + 28 + ml * LH + 18 + 14 : cy + 8;
@@ -265,29 +265,48 @@
     const H = yy + 10;
     let s = `<defs>
       <radialGradient id="${id}-bg" cx=".5" cy=".3" r=".95"><stop offset="0" stop-color="#1B2354"/><stop offset=".6" stop-color="#0E1334"/><stop offset="1" stop-color="#070A1D"/></radialGradient>
-      <linearGradient id="${id}-iw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE29A"/><stop offset=".55" stop-color="#FFC857"/><stop offset="1" stop-color="#C98A1E"/></linearGradient>
-      <radialGradient id="${id}-gl"><stop offset="0" stop-color="#FFC857" stop-opacity=".4"/><stop offset="1" stop-color="#FFC857" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}-iw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC9DE"/><stop offset=".55" stop-color="#FF8DB7"/><stop offset="1" stop-color="#B5497A"/></linearGradient><linearGradient id="${id}-iw0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC9DE"/><stop offset=".55" stop-color="#FF8DB7"/><stop offset="1" stop-color="#B5497A"/></linearGradient><linearGradient id="${id}-iw1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#DCCBFF"/><stop offset=".55" stop-color="#A98BFF"/><stop offset="1" stop-color="#5B3FA8"/></linearGradient><linearGradient id="${id}-iw2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C2F6E3"/><stop offset=".55" stop-color="#5FD6A6"/><stop offset="1" stop-color="#1F7F6B"/></linearGradient><linearGradient id="${id}-iw3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#CDE3FF"/><stop offset=".55" stop-color="#7FB2FF"/><stop offset="1" stop-color="#3A5FB5"/></linearGradient>
+      <radialGradient id="${id}-gl"><stop offset="0" stop-color="#FF8DB7" stop-opacity=".4"/><stop offset="1" stop-color="#FF8DB7" stop-opacity="0"/></radialGradient>
       <filter id="${id}-wb" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="2" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="4" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".7 .06" numOctaves="2" seed="5" result="s"/><feColorMatrix in="s" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.5 1.55" result="m"/><feComposite in="d" in2="m" operator="in"/></filter>
       <pattern id="${id}-dt" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1.6" cy="1.6" r=".6" fill="${BLU}" opacity=".35"/></pattern></defs>`;
     s += `<rect width="${W}" height="${H}" fill="url(#${id}-bg)"/>`;
     let g = ''; for (let x = 50; x < W; x += 50) g += `M${x} 17V${H - 17}`; for (let y = 50; y < H; y += 50) g += `M17 ${y}H${W - 17}`;
     s += `<path d="${g}" stroke="${SLT}" stroke-width=".5" opacity=".22" fill="none"/>`;
+    /* 夜空：ゆっくり流れる極光・またたく星 */
+    const sr = rng(11); let stars = '';
+    for (let i = 0; i < (wide ? 52 : 38); i++) { const x = 14 + sr() * (W - 28), y = 14 + sr() * (H - 28), r0 = .5 + sr() * 1.5, dd = sr() * 6, du = 3 + sr() * 4; stars += `<circle class="tstar" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r0)}" fill="#FFF3F8" style="animation-delay:${dd.toFixed(1)}s;animation-duration:${du.toFixed(1)}s"/>`; }
+    s += `<defs><radialGradient id="${id}-ag"><stop offset="0" stop-color="#FF8DB7" stop-opacity=".30"/><stop offset="1" stop-color="#FF8DB7" stop-opacity="0"/></radialGradient><radialGradient id="${id}-ag2"><stop offset="0" stop-color="#8A63D2" stop-opacity=".38"/><stop offset="1" stop-color="#8A63D2" stop-opacity="0"/></radialGradient><radialGradient id="${id}-ag3"><stop offset="0" stop-color="#5FD6A6" stop-opacity=".16"/><stop offset="1" stop-color="#5FD6A6" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}-vg"><stop offset="0" stop-color="#FFE9A8" stop-opacity=".75"/><stop offset=".35" stop-color="#FFC857" stop-opacity=".32"/><stop offset="1" stop-color="#FFC857" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${id}-fg"><stop offset="0" stop-color="#FFF6CF" stop-opacity=".95"/><stop offset=".4" stop-color="#FFD98A" stop-opacity=".4"/><stop offset="1" stop-color="#FFD98A" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}-bm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE9A8" stop-opacity="0"/><stop offset=".5" stop-color="#FFC9DE" stop-opacity=".05"/><stop offset=".85" stop-color="#FFC9DE" stop-opacity=".14"/><stop offset=".97" stop-color="#FFF3C4" stop-opacity=".22"/><stop offset="1" stop-color="#FFF3C4" stop-opacity="0"/></linearGradient></defs>`;
+    s += `<ellipse class="aurA" cx="${f1(W * .2)}" cy="${f1(H * .16)}" rx="${f1(W * .62)}" ry="${f1(Math.min(H * .15, 190))}" fill="url(#${id}-ag)"/><ellipse class="aurB" cx="${f1(W * .86)}" cy="${f1(H * .52)}" rx="${f1(W * .58)}" ry="${f1(Math.min(H * .2, 240))}" fill="url(#${id}-ag2)"/><ellipse class="aurC" cx="${f1(W * .3)}" cy="${f1(H * .88)}" rx="${f1(W * .6)}" ry="${f1(Math.min(H * .15, 200))}" fill="url(#${id}-ag3)"/>${stars}`;
     /* 行の区切りと階層名 */
     rows.forEach(r => { const y = r.y0 - 6; if (r.ri) s += `<path d="M18 ${f1(y)}H${W - 18}" stroke="${SEP}" stroke-width=".6" stroke-dasharray="2 5" opacity=".5"/>`; s += `<text x="22" y="${f1(y + 19)}" style="font:700 13px var(--sans);letter-spacing:.08em" fill="${YL}">${ROWS[r.ri][1]}</text>`; if (r.empty) s += `<text x="${W / 2}" y="${f1(r.empty)}" text-anchor="middle" style="font:500 13px var(--sans)" fill="${SEP}">まだありません</text>`; });
     /* 航路（上位 → 下位） */
-    let route = '';
-    const edge = (A, B, lit) => { const my = (A.y + B.y) / 2, bow = (A.x < B.x ? 1 : -1) * 6, d = `M${f1(A.x)} ${f1(A.y + A.r * .85)}C${f1(A.x + bow)} ${f1(my)} ${f1(B.x - bow)} ${f1(my)} ${f1(B.x)} ${f1(B.y - B.r * .9 - 4)}`; route += lit ? `<path class="brush" pathLength="1" d="${d}" fill="none" stroke="${PK2}" stroke-width="3.4" stroke-linecap="round" opacity=".9" filter="url(#${id}-wb)"/><path class="brush b2" pathLength="1" d="${d}" fill="none" stroke="${YL}" stroke-width="1.1" stroke-linecap="round" opacity=".85" transform="translate(0 1.5)"/>` : `<path d="${d}" fill="none" stroke="${SEP}" stroke-width="1.3" stroke-dasharray="1.5 6" stroke-linecap="round" opacity=".85"/>`; };
+    let route = '', flows = '';
+    const edge = (A, B, lit) => { const my = (A.y + B.y) / 2, bow = (A.x < B.x ? 1 : -1) * 6, d = `M${f1(A.x)} ${f1(A.y + A.r * .85)}C${f1(A.x + bow)} ${f1(my)} ${f1(B.x - bow)} ${f1(my)} ${f1(B.x)} ${f1(B.y - B.r * .9 - 4)}`; const dl = (B.ri * .5 + .3).toFixed(2); if (lit) flows += `<path class="flow" d="${d}" fill="none" stroke="#FFF3C4" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1.5 17" style="animation-delay:${(+dl + 1.6).toFixed(2)}s"/>`; route += lit ? `<path class="brush" pathLength="1" d="${d}" fill="none" stroke="${PK2}" stroke-width="3.4" stroke-linecap="round" opacity=".9" filter="url(#${id}-wb)" style="animation-delay:${dl}s"/><path class="brush b2" pathLength="1" d="${d}" fill="none" stroke="${YL}" stroke-width="1.1" stroke-linecap="round" opacity=".85" transform="translate(0 1.5)" style="animation-delay:${(+dl + .25).toFixed(2)}s"/>` : `<path d="${d}" fill="none" stroke="${SEP}" stroke-width="1.3" stroke-dasharray="1.5 6" stroke-linecap="round" opacity=".85"/>`; };
     const V = byLevel.vision[0];
     ['mid', 'year', 'month', 'week'].forEach(k => byLevel[k].forEach(it => { const P = it.parent ? pos[it.parent] : (k === 'mid' ? V : null); if (P) edge(P, it, it.pr.o > 0); }));
     /* 島 */
-    let ink = '', pins = '', lbl = '';
+    let ink = '', pins = '', lbl = '', glows = '', marks = '', rings = '', fire = '';
     rows.forEach(r => r.list.forEach((it, j) => {
       const sd = (typeof it.id === 'number' ? it.id : 1) * 7 + r.ri * 31, rr = rng(sd), lit = it.pr.o > 0, rx = it.r, ry = it.r * .78;
       const path = blob(it.x, it.y, rx, ry, rr, 13);
-      ink += `<g class="isl${lit ? ' lit' : ''}" style="animation-delay:${((r.ri * 3 + j) * .05).toFixed(2)}s">`;
-      if (lit) { ink += `<circle cx="${f1(it.x)}" cy="${f1(it.y)}" r="${f1(rx * 1.55)}" fill="url(#${id}-gl)" stroke="${BLU}" stroke-opacity=".22" stroke-width=".7"/><path class="isl lit" d="${path}" fill="url(#${id}-iw)" stroke="${DK}" stroke-width="1.3" stroke-linejoin="round"/>`; const nh = Math.min(4, 1 + Math.floor(it.pr.o / 2)); for (let q = 0; q < nh; q++) { const a = rr() * 6.28, d = Math.sqrt(rr()) * .6; ink += hill(it.x + Math.cos(a) * rx * d, it.y + Math.sin(a) * ry * d - 1, .7 + rr() * .3); } }
+      const dly = (r.ri * .5 + j * .08).toFixed(2);
+      ink += `<g class="isl${lit ? ' lit' : ''}" style="animation-delay:${dly}s">`;
+      if (lit) { glows += `<g class="glw" style="animation-delay:${dly}s"><circle cx="${f1(it.x)}" cy="${f1(it.y)}" r="${f1(rx * 1.9)}" class="gl" fill="url(#${id}-gl)"/></g>`; ink += `<path class="isl lit" d="${path}" fill="url(#${id}-iw${((typeof it.id === 'number' ? it.id : j) + r.ri) % 4})" stroke="${DK}" stroke-width="1.3" stroke-linejoin="round"/>`; const nh = Math.min(4, 1 + Math.floor(it.pr.o / 2)); for (let q = 0; q < nh; q++) { const a = rr() * 6.28, d = Math.sqrt(rr()) * .6; ink += hill(it.x + Math.cos(a) * rx * d, it.y + Math.sin(a) * ry * d - 1, .7 + rr() * .3); } }
       else ink += `<path d="${path}" fill="url(#${id}-dt)" stroke="${SEP}" stroke-width=".9" stroke-dasharray="2.5 3.5" opacity=".8"/>`;
-      if (r.k === 'vision') ink += `<path class="xmark" d="M${f1(it.x - 6)} ${f1(it.y - 5)}L${f1(it.x + 6)} ${f1(it.y + 6)}M${f1(it.x + 6)} ${f1(it.y - 6)}L${f1(it.x - 6)} ${f1(it.y + 5)}" stroke="${VER}" stroke-width="2.6" stroke-linecap="round" fill="none"/>`;
+      if (r.k === 'vision') {
+        marks += `<path class="xmark" d="M${f1(it.x - 6)} ${f1(it.y - 5)}L${f1(it.x + 6)} ${f1(it.y + 6)}M${f1(it.x + 6)} ${f1(it.y - 6)}L${f1(it.x - 6)} ${f1(it.y + 5)}" stroke="${VER}" stroke-width="2.6" stroke-linecap="round" fill="none"/>`;
+        /* 最終的な姿：金色の光・回る光の筋・広がる輪・きらめき */
+        let rays = ''; for (let q = 0; q < 16; q++) { const a = q / 16 * 6.2832, w = .09, R1 = rx * 1.1, R2 = rx * (q % 2 ? 3.4 : 4.6); rays += `M${f1(it.x + Math.cos(a - w) * R1)} ${f1(it.y + Math.sin(a - w) * R1)}L${f1(it.x + Math.cos(a) * R2)} ${f1(it.y + Math.sin(a) * R2)}L${f1(it.x + Math.cos(a + w) * R1)} ${f1(it.y + Math.sin(a + w) * R1)}z`; }
+        glows += `<circle class="vglow" cx="${f1(it.x)}" cy="${f1(it.y)}" r="${f1(rx * 3.6)}" fill="url(#${id}-vg)"/><path class="vrays" d="${rays}" fill="#FFD98A" fill-opacity=".1" style="transform-origin:${f1(it.x)}px ${f1(it.y)}px"/>`;
+        [0, 1.7, 3.4].forEach(dd => { glows += `<circle class="vring" cx="${f1(it.x)}" cy="${f1(it.y)}" r="${f1(rx * 1.05)}" fill="none" stroke="#FFD98A" stroke-width="1.2" style="animation-delay:${dd}s"/>`; });
+        [[-1.9, -1.3, 7], [1.8, -1.0, 5], [-1.4, 1.5, 4.5], [2.1, 1.2, 6], [0, -2.1, 5]].forEach((q, n) => { marks += `<path class="twk" d="${spark(it.x + q[0] * rx, it.y + q[1] * rx, q[2])}" fill="#FFF3C4" style="animation-delay:${(n * .7).toFixed(1)}s;transform-origin:${f1(it.x + q[0] * rx)}px ${f1(it.y + q[1] * rx)}px"/>`; });
+      }
+      /* 進み具合の輪（承認 / 登録）と、島のまわりを回る蛍 */
+      if (it.pr.t) { const rr2 = rx * 1.32, fr = Math.min(1, it.pr.o / it.pr.t); rings += `<g class="rg" style="animation-delay:${dly}s"><circle cx="${f1(it.x)}" cy="${f1(it.y)}" r="${f1(rr2)}" fill="none" stroke="${SEP}" stroke-opacity=".4" stroke-width="1" stroke-dasharray="1.5 5"/>${fr > 0 ? `<circle class="arc" cx="${f1(it.x)}" cy="${f1(it.y)}" r="${f1(rr2)}" pathLength="1" fill="none" stroke="${YL}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="${fr.toFixed(3)} 2" transform="rotate(-90 ${f1(it.x)} ${f1(it.y)})" style="--f:${fr.toFixed(3)};animation-delay:${(+dly + .6).toFixed(2)}s"/>` : ''}</g>`; }
+      if (lit) { const fq = rng(sd + 3), nf = 2 + Math.min(2, Math.floor(it.pr.o / 3)); for (let q = 0; q < nf; q++) { const R = rx * (1.2 + fq() * .55), du = 7 + fq() * 8; fire += `<g class="orb" style="transform-origin:${f1(it.x)}px ${f1(it.y)}px;animation-duration:${du.toFixed(1)}s;animation-delay:-${(fq() * du).toFixed(1)}s"><circle cx="${f1(it.x + R)}" cy="${f1(it.y)}" r="5" fill="url(#${id}-fg)"/><circle cx="${f1(it.x + R)}" cy="${f1(it.y)}" r="1.5" fill="#FFF6CF"/></g>`; } }
       ink += `</g>`;
       /* 旗：この島に紐づく行動（承認＝塗り／確認待ち＝白抜き／予定＝点線） */
       const acts = (o.actions || []).filter(a => (it.theme ? a.node_id === it.id : r.k === 'week' || r.k === 'month' || r.k === 'year' || r.k === 'mid' ? a.goal_id === it.id : false));
@@ -297,9 +316,9 @@
       const key = (it.theme ? 't' : '') + it.id;
       const hit = inter ? ` class="node" tabindex="0" role="button" aria-label="${esc(it.title)}（${it.pr.t ? '承認' + it.pr.o + '件／全' + it.pr.t + '件' : '行動なし'}）" data-do="${it.theme ? 'mapNode' : 'isle'}" data-id="${it.id}"` : '';
       const tx = f1(it.x), nl = it.lines.length;
-      lbl += `<g${hit}><rect x="${f1(it.x - it.cwc / 2)}" y="${f1(it.y - ry - 6)}" width="${f1(it.cwc)}" height="${f1(ry * 2 + 30 + nl * LH)}" fill="transparent"/><text x="${tx}" y="${f1(ly)}" text-anchor="middle" class="mp-t" style="font:600 ${FS}px var(--serif)" fill="${r.k === 'vision' ? VER : INK}">${it.lines.map((ln, q) => `<tspan x="${tx}" dy="${q ? LH : 0}">${esc(ln)}</tspan>`).join('')}</text>${sub ? `<text x="${tx}" y="${f1(ly + (nl - 1) * LH + 17)}" text-anchor="middle" class="mp-s" style="font:600 12px var(--sans)" fill="${lit ? BLU : SEP}">${sub}</text>` : ''}</g>`;
+      lbl += `<g class="lbw" style="animation-delay:${(r.ri * .5 + .25).toFixed(2)}s"><g${hit}><rect x="${f1(it.x - it.cwc / 2)}" y="${f1(it.y - ry - 6)}" width="${f1(it.cwc)}" height="${f1(ry * 2 + 30 + nl * LH)}" fill="transparent"/><text x="${tx}" y="${f1(ly)}" text-anchor="middle" class="mp-t${r.k === 'vision' ? ' vt' : ''}" style="font:600 ${FS}px var(--serif)" fill="${r.k === 'vision' ? VER : INK}">${it.lines.map((ln, q) => `<tspan x="${tx}" dy="${q ? LH : 0}">${esc(ln)}</tspan>`).join('')}</text>${sub ? `<text x="${tx}" y="${f1(ly + (nl - 1) * LH + 17)}" text-anchor="middle" class="mp-s" style="font:600 12px var(--sans)" fill="${lit ? BLU : SEP}">${sub}</text>` : ''}</g></g>`;
     }));
-    s += `<g filter="url(#${id}-wb)">${ink}${route}</g>${pins}${lbl}`;
+    s += `${glows}<g filter="url(#${id}-wb)">${ink}${route}</g>${flows}${marks}${rings}${fire}${pins}${lbl}<rect class="beam" x="0" y="-90" width="${W}" height="90" fill="url(#${id}-bm)"/>`;
     s += `<rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="10" fill="none" stroke="${BLU}" stroke-opacity=".3" stroke-width="1"/>`;
     return `<svg class="mapsvg tree" viewBox="0 0 ${W} ${H}" role="group" aria-label="目標の島の図" xmlns="http://www.w3.org/2000/svg" style="aspect-ratio:${W} / ${H}">${s}</svg>`;
   };

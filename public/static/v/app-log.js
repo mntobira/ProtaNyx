@@ -29,7 +29,7 @@
       const c = j.count, groups = [];
       j.items.forEach(it => { const d = jday(it.ts), g = groups[groups.length - 1]; if (g && g.d === d) g.l.push(it); else groups.push({ d, l: [it] }); });
       Q.mount(box, h`<section class="card sun lg-sum"><div><p class="num">${c.submissions}<small>件</small></p><p class="mute">出した記録</p></div><div><p class="num">${c.feedback}<small>件</small></p><p class="mute">コーチのコメント</p></div><div><p class="num">${c.sessions}<small>回</small></p><p class="mute">セッション</p></div></section>
-        ${groups.length ? h`<div class="lg">${groups.map(g => h`<section class="lg-day"><h2 class="lg-d">${Q.md(g.d)}</h2>${g.l.map(entry)}</section>`)}</div>` : App.empty('note', 'まだ記録はありません。アクションを提出すると、ここに残ります。')}`);
+        ${groups.length ? h`<div class="lg">${groups.map(g => h`<section class="lg-day"><h2 class="lg-d">${Q.md(g.d)}</h2>${g.l.map(entry)}</section>`)}</div>` : App.empty('note', 'まだ記録はありません。行動を提出したら、ここに残ります。')}`);
     });
   };
   App.acts.logImg = el => {
