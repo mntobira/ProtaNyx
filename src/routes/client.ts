@@ -19,6 +19,7 @@ import { pushReady, pushTo } from '../lib/push'
 import { mountPush } from '../lib/pushroutes'
 import { addItem, hierarchyOf, removeItem, saveVision, seedFromOnboarding, updateItem } from '../lib/hierarchy'
 import { makeDraft } from '../lib/drafts'
+import { concretize, hasPass } from '../lib/concretize'
 
 export const client = new Hono<Env>()
 client.use('*', requireRole('client'))
@@ -185,6 +186,11 @@ client.post('/actions', async c => {
   const week = weekStartOf(at.slice(0, 10))
   const n = (await one<{ c: number }>(db, 'SELECT COUNT(*) c FROM actions WHERE user_id=? AND week_start=?', u.id, week))?.c || 0
   if (n >= 7) return c.json({ ok: false, error: 'too_many' }, 422)
+  // ルールを通っても、AIが抽象的と判定したらはじいて、具体的な案を返す（AIが使えないときはルールだけ）
+  if (!(await hasPass(c.env.SESSION_SECRET!, u.id, title, b.pass))) {
+    const ai = await concretize(c.env, u.id, title, 'task')
+    if (ai.by === 'ai' && ai.kind === 'vague' && ai.suggestions.length) return c.json({ ok: false, error: 'vague', judge: { level: 'vague', reason: ai.reason, suggestion: null, suggestions: ai.suggestions } }, 422)
+  }
   const r = await run(db, 'INSERT INTO actions (user_id,node_id,week_start,title,minutes,place,scheduled_at,goal_id) VALUES (?,?,?,?,?,?,?,?)', u.id, b.node_id ?? null, week, title, minutes, place, at, goalId)
   return c.json({ ok: true, id: r.meta.last_row_id, judge: j })
 })

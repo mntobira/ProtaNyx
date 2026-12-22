@@ -18,18 +18,18 @@
     return Q.map.render({ goal, nodes, acts, W: sz.W, H: sz.H, week: opt.week, interactive: opt.interactive, view: opt.crop && sz.W < 700 ? 'ship' : null });
   };
 
+  /* 下のメニューは4つだけ。チャットが入口で、目標などは「メニュー」にまとめる */
   App.dock = (tab, cur, unread) => { const S = App.S, chat = S && S.chat && S.chat.mode !== 'none', n = chat && S.chat.unread; return h`<div class="dock"><nav aria-label="メイン">
-        <a class="dk${tab === 'home' ? ' on' : ''}" href="#/home"${tab === 'home' ? raw(' aria-current="page"') : ''}>${raw(Q.ic.map)}<span>ホーム</span></a>
-        <a class="dk${tab === 'goals' ? ' on' : ''}" href="#/goals">${raw(Q.ic.flag)}<span>目標</span></a>
-        <button class="dk plus" data-do="addAction">${raw(Q.ic.plus)}<span>行動を決める</span></button>
         ${chat ? h`<a class="dk${tab === 'chat' ? ' on' : ''}" href="#/chat"${tab === 'chat' ? raw(' aria-current="page"') : ''}>${raw(Q.ic.chat || Q.ic.inbox)}<span>チャット</span>${n ? h`<i class="dot" aria-label="未読${n}件"></i>` : ''}</a>` : ''}
-        <button class="dk${cur && tab !== 'goals' && tab !== 'chat' ? ' on' : ''}" data-do="menu">${raw(Q.ic.inbox)}<span>メニュー</span></button></nav></div>`; };
+        <a class="dk${tab === 'home' ? ' on' : ''}" href="#/home"${tab === 'home' ? raw(' aria-current="page"') : ''}>${raw(Q.ic.map)}<span>航海図</span></a>
+        <button class="dk plus" data-do="addAction">${raw(Q.ic.plus)}<span>行動を決める</span></button>
+        <button class="dk${cur && tab !== 'chat' ? ' on' : ''}" data-do="menu">${raw(Q.ic.inbox)}<span>メニュー</span></button></nav></div>`; };
   /* 左のサイドバー（PC）。ホームを含む全ページで同じ */
   App.side = tab => {
     const S = App.S, chat = S.chat && S.chat.mode !== 'none', unread = chat && S.chat.unread;
-    const panels = PANELS.filter(p => p[0] !== 'chat' || chat);
-    return h`<aside class="side"><a class="brand" href="#/home">${raw(Q.art.logo())}<span>ProtaNyx<br><small>${S.user.handle || ''}</small></span></a>
-        <nav aria-label="メイン"><a class="dk${tab === 'home' ? ' on' : ''}" href="#/home"${tab === 'home' ? raw(' aria-current="page"') : ''}>${raw(Q.ic.map)}<span>ホーム</span></a><p class="grp">メニュー</p>${panels.map(p => h`<a class="dk${p[0] === tab ? ' on' : ''}" href="#/${p[0]}"${p[0] === tab ? raw(' aria-current="page"') : ''}>${raw(Q.ic[p[2]])}<span>${p[1]}</span>${p[0] === 'chat' && unread ? h`<span class="badge">${S.chat.unread}</span>` : ''}</a>`)}</nav>
+    const item = (key, label, icon) => h`<a class="dk${key === tab ? ' on' : ''}" href="#/${key}"${key === tab ? raw(' aria-current="page"') : ''}>${raw(Q.ic[icon])}<span>${label}</span>${key === 'chat' && unread ? h`<span class="badge">${S.chat.unread}</span>` : ''}</a>`;
+    return h`<aside class="side"><a class="brand" href="#/chat">${raw(Q.art.logo())}<span>ProtaNyx<br><small>${S.user.handle || ''}</small></span></a>
+        <nav aria-label="メイン">${chat ? item('chat', 'チャット', 'chat') : ''}${item('home', '航海図', 'map')}<p class="grp">メニュー</p>${PANELS.filter(p => p[0] !== 'chat').map(p => item(p[0], p[1], p[2]))}</nav>
         <div class="foot">${S.user.name}さん<br>${S.plan.label}プラン</div></aside>`;
   };
   App.shell = (tab, inner) => {
@@ -38,7 +38,7 @@
     return h`<div class="app">
       ${App.side(tab)}
       <div>
-        <header class="top"><a class="topback" href="#/home">${raw(Q.ic.back)}<span>ホームに戻る</span></a>
+        <header class="top">${!chat ? h`<a class="topback" href="#/home">${raw(Q.ic.back)}<span>航海図へ</span></a>` : tab === 'chat' ? h`<span class="topback" aria-hidden="true"></span>` : h`<a class="topback" href="#/chat">${raw(Q.ic.back)}<span>チャットへ</span></a>`}
           <span class="top-t">${cur ? cur[1] : ''}</span>
           <button class="menubtn" data-do="menu">${raw(Q.ic.inbox)}<span>メニュー</span>${unread ? h`<i class="dot"></i>` : ''}</button></header>
         <main class="page view" id="view" tabindex="-1">${inner}</main>
@@ -46,9 +46,8 @@
       ${App.dock(tab, cur, unread)}</div>`;
   };
   App.acts.menu = () => {
-    const S = App.S, chat = S.chat && S.chat.mode !== 'none';
-    Q.sheet(() => h`<div class="sheet-h"><h3>メニュー</h3>${App.X}</div><div class="tiles">${PANELS.filter(p => p[0] !== 'chat' || chat).map(p => h`<button class="tile" data-do="go" data-to="#/${p[0]}">${raw(Q.ic[p[2]])}<b>${p[1]}</b><small>${p[3]}</small>${p[0] === 'chat' && chat && S.chat.unread ? h`<i class="dot"></i>` : ''}</button>`)}</div>
-      <button class="btn block" style="margin-top:14px" data-do="go" data-to="#/home">${raw(Q.ic.map)} ホームへ戻る</button>`);
+    Q.sheet(() => h`<div class="sheet-h"><h3>メニュー</h3>${App.X}</div><div class="tiles">${PANELS.filter(p => p[0] !== 'chat').map(p => h`<button class="tile" data-do="go" data-to="#/${p[0]}">${raw(Q.ic[p[2]])}<b>${p[1]}</b><small>${p[3]}</small>${p[0] === 'chat' && chat && S.chat.unread ? h`<i class="dot"></i>` : ''}</button>`)}</div>
+      <button class="btn block" style="margin-top:14px" data-do="go" data-to="#/home">${raw(Q.ic.map)} 航海図を見る</button>`);
   };
   App.acts.go = el => { Q.closeSheets(); const t = el.dataset.to; if (location.hash === t) App.render(); else location.hash = t; };
 
@@ -56,7 +55,7 @@
   App.reload = () => App.refresh().then(() => App.render(true));
   App.render = keep => {
     const S = App.S; if (!S) return; document.body.classList.remove('hm');
-    const m = (location.hash || '#/home').replace(/^#\//, '').split('/'); let name = m[0] || 'home'; App.arg = m[1] || '';
+    const m = (location.hash || '#/chat').replace(/^#\//, '').split('/'); let name = m[0] || 'chat'; App.arg = m[1] || '';
     if (S.locked) return name === 'chat' ? App.lockedChat() : App.locked();
     if (!S.user.onboarded) return App.onboard();
     if (name === 'map') name = 'home'; if (name === 'me') name = 'set';
@@ -137,14 +136,14 @@
     });
   };
   /* Googleログイン（Firebase Authentication）：ボタンを押したときだけ公式SDK（自前配信の fb.js）を読み込む。検証と契約の確認はサーバー */
-  const GERR = { contract: 'このGoogleアカウントでは、契約が確認できません。コーチに連絡してください', invalid: 'Googleの確認に失敗しました。もう一度お試しください', too_many: '試行が続きました。しばらく待ってください', unavailable: 'いま確認できません。しばらくして試してください', blocked: 'ポップアップがブロックされました。許可してもう一度お試しください', network: '通信できませんでした。電波のよい所でもう一度お試しください', domain: 'このアドレスでは、Googleログインがまだ許可されていません。コーチに連絡してください' };
+  const GERR = { contract: 'このGoogleアカウントでは、契約が確認できません。コーチに連絡してください', invalid: 'Googleの確認に失敗しました。もう一度お試しください', too_many: '試行が続きました。しばらく待ってください', unavailable: 'いま確認できません。しばらくして試してください', blocked: 'ポップアップがブロックされました。許可してもう一度お試しください', network: '通信できませんでした。電波のよい所でもう一度お試しください', domain: 'このアドレスでは、Googleログインがまだ許可されていません。コーチに連絡してください', db_not_configured: 'データの保存先がまだ設定されていないため、ログインできません。管理する人にお知らせください', db_setup: 'サーバーを準備しています。少し待ってからもう一度お試しください', server: 'サーバーでエラーが起きました。少し待ってからもう一度お試しください', disabled: 'Googleログインの設定がまだありません。管理する人にお知らせください' };
   const FBERR = { 'auth/popup-blocked': 'blocked', 'auth/network-request-failed': 'network', 'auth/unauthorized-domain': 'domain', 'auth/operation-not-allowed': 'domain', 'auth/invalid-api-key': 'domain', 'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'domain' };
   const loadFb = () => window.QFB ? Promise.resolve() : new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = '/static/v/fb.js'; sc.onload = ok; sc.onerror = ng; document.head.appendChild(sc); });
   App.acts.gsign = el => {
-    const err = $('#w-err'); if (err) err.textContent = ''; const say = k => { const e = $('#w-err'); if (e) e.textContent = GERR[k] || GERR.invalid; };
+    const err = $('#w-err'); if (err) err.textContent = ''; const say = k => { const e = $('#w-err'); if (e) e.textContent = GERR[k] || 'Googleでログインできませんでした（コード：' + String(k || '不明').slice(0, 60) + '）'; };
     Q.busy(el, true);
     Q.cfg().then(j => { if (!j || !j.firebase) throw 0; return loadFb().then(() => QFB.login(j.firebase)); }).then(r => {
-      if (r.error) { Q.busy(el, false); if (r.error !== 'auth/popup-closed-by-user' && r.error !== 'auth/cancelled-popup-request') say(FBERR[r.error] || 'invalid'); return; }
+      if (r.error) { Q.busy(el, false); if (r.error !== 'auth/popup-closed-by-user' && r.error !== 'auth/cancelled-popup-request') say(FBERR[r.error] || r.error); return; }
       return Q.post('/auth/google', { credential: r.token }).then(j => { if (j.ok) return enter(j, null, err || { textContent: '' }, {}); Q.busy(el, false); say(j.error); });
     }).catch(() => { Q.busy(el, false); say('network'); });
   };
@@ -166,7 +165,7 @@
       <form id="ap-f" class="stack" novalidate>
         <label class="f"><span>お名前</span><input class="in" name="name" maxlength="60" autofocus></label>
         <label class="f"><span>メールアドレス</span><input class="in" name="email" type="email" inputmode="email"></label>
-        <div><span class="f-label">気になるプラン</span><div class="chips" id="ap-plan">${[['undecided', 'まだ未定'], ['light', 'ライト ¥1,980'], ['standard', 'スタンダード ¥4,980'], ['premium', 'プレミアム ¥5,980'], ['solo', '単体 ¥5,000']].map((p, i) => h`<button type="button" class="chip${i ? '' : ' on'}" data-p="${p[0]}">${p[1]}</button>`)}</div></div>
+        <div><span class="f-label">気になるプラン</span><div class="chips" id="ap-plan">${[['undecided', 'まだ未定']].concat(Object.entries(window.QPLANS).map(([k, v]) => [k, v.short + ' ¥' + v.price.toLocaleString('ja-JP')])).map((p, i) => h`<button type="button" class="chip${i ? '' : ' on'}" data-p="${p[0]}">${p[1]}</button>`)}</div></div>
         <label class="f"><span>ひとこと（任意）</span><textarea class="in" name="memo" maxlength="600" rows="3" placeholder="いま叶えたいこと、気になることなど"></textarea></label>
         <p class="err" id="ap-err"></p><button class="btn pri block" type="submit">送信する</button></form>`);
     let plan = 'undecided'; const f = $('#ap-f');
@@ -199,7 +198,7 @@
       <p class="lead">3つだけ決めれば、出航できます。3分ほどで終わります。</p>
       <ol class="qlist"><li><b>1</b><span>どこへ行きたいか<small>一言でOK</small></span></li><li><b>2</b><span>どの方向か<small>1つ選ぶだけ</small></span></li><li><b>3</b><span>最初の一歩<small>5分でできること</small></span></li></ol>
       <p class="mute">細かい目標の段階分けや、進め方のアンケートは、あとでかまいません。</p>
-      <div class="ob-foot"><button class="btn pri" data-do="obNext">はじめる ${raw(Q.ic.arrow)}</button></div>`;
+      <div class="ob-foot"><button class="btn pri" data-do="obNext">はじめる ${raw(Q.ic.arrow)}</button></div>${Q.demo && Q.demo.on ? '' : h`<p class="ob-later"><a class="link" href="/talk">先に、みんなのチャット・具体化AIを使う</a></p>`}`;
     if (n === 1) body = h`${quest(1)}<h1 class="h1">どこへ行きたい？</h1><p class="lead">なりたい姿を、一言で。仮でも大丈夫です。あとで書き直せます。</p>
       <label class="f"><span class="sr">なりたい姿</span><textarea class="in" id="ob-goal" maxlength="60" rows="2" placeholder="例）英語で海外の友だちと話せるようになる">${OB.goal}</textarea></label>
       <div class="ad-st"><small>思いつかないとき</small><div class="chips" id="ob-ex">${['英語で海外の友だちと話せる', '毎日を気持ちよく過ごせる', '仕事で新しい挑戦をする'].map(x => h`<button type="button" class="chip hint" data-t="${x}">${x}</button>`)}</div></div>
@@ -258,8 +257,10 @@
   };
   App.acts.obGo = el => {
     Q.busy(el, true);
-    Q.post('/c/actions', { title: OB.title, minutes: 5, place: '自宅', scheduled_at: OB.at, node_id: OB.node, goal_id: null }).then(j => {
+    Q.post('/c/actions', { title: OB.title, minutes: 5, place: '自宅', scheduled_at: OB.at, node_id: OB.node, goal_id: null, pass: OB.pass }).then(j => {
       Q.busy(el, false);
+      const sg = j.judge && j.judge.suggestions && j.judge.suggestions[0];
+      if (sg) { OB.title = sg.title; OB.pass = sg.pass; OB.asking = false; App.onboard(); return obErr('抽象的だったので、具体的な内容に書き換えました。よければ「これにする」を押してください'); }
       if (!j.ok) { OB.asking = false; App.onboard(); return obErr(Q.errMsg(j, { vague: '「〜を書く」「〜を送る」のように、終わったと分かる書き方にしてください', when: '2週間以内の未来の日時を選んでください' })); }
       Q.burst(); OB.step = 4; App.onboard();
     });

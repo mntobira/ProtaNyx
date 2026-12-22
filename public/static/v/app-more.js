@@ -285,14 +285,24 @@
     Q.get('/c/chat/unread').then(j => { if (!j.ok || !j.info) return; const was = S.chat.unread || 0; S.chat.unread = j.info.unread; App.chatDot(); if (j.info.unread > was) Q.toast('コーチからメッセージが届きました'); });
   }, 30000);
 
+  /* チャットが入口なので、次にやる1件と未対応の用事はここにも出す */
+  const chatTop = S => {
+    const a = S.actions.filter(x => x.status === 'planned' || x.status === 'returned').sort((x, y) => x.scheduled_at.localeCompare(y.scheduled_at))[0];
+    const todo = (S.surveys || []).length + (S.dow >= 5 && !S.noteDone ? 1 : 0);
+    return h`<div class="ch-top">${a ? h`<div class="ch-next"><div><small>次にやること${a.status === 'returned' ? '（差し戻し）' : ''}・${Q.at(a.scheduled_at)}</small><b>${a.title}</b></div><button class="btn pri sm" data-do="submitAct" data-id="${a.id}">提出する</button></div>`
+      : h`<div class="ch-next"><div><small>次にやること</small><b>予定している行動はありません</b></div><button class="btn sm" data-do="addAction">決める</button></div>`}
+      ${todo ? h`<a class="ch-todo" href="#/home">アンケート・週のノートが${todo}件あります ${raw(Q.ic.arrow)}</a>` : ''}</div>`;
+  };
+  /* コーチとのチャットと、メンバー同士・具体化AI（/talk）の切り替え。体験版にはメンバーがいないので出さない */
+  const talkSeg = () => Q.demo && Q.demo.on ? '' : h`<nav class="ch-seg" aria-label="チャットの種類"><span class="btn sm pri" aria-current="page">コーチ</span><a class="btn sm" href="/talk">みんな・具体化AI</a></nav>`;
   App.views.chat = () => {
-    Q.mount(root, App.shell('chat', h`<div class="pgh"><h1 class="h1">コーチに相談</h1></div><div id="ch-box"><div class="skel"></div></div>`));
+    Q.mount(root, App.shell('chat', h`<h1 class="sr">チャット</h1>${talkSeg()}${chatTop(App.S)}<div id="ch-box"><div class="skel"></div></div>`));
     App.chatInto($('#ch-box'));
   };
   /* 対話中心のプラン（アプリの機能がないプラン）でも、チャットだけは使えます */
   App.lockedChat = () => {
     document.body.classList.remove('hm');
-    Q.mount(root, h`<div class="full chat-full"><a class="link-btn" href="#/home">${raw(Q.ic.back)} 戻る</a><h1 class="h1" style="margin:12px 0 14px">コーチに相談</h1><div id="ch-box"><div class="skel"></div></div></div>`);
+    Q.mount(root, h`<div class="full chat-full"><a class="link-btn" href="#/home">${raw(Q.ic.back)} 戻る</a><h1 class="h1" style="margin:12px 0 14px">コーチに相談</h1>${talkSeg()}<div id="ch-box"><div class="skel"></div></div></div>`);
     App.chatInto($('#ch-box'));
   };
 })();

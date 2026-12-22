@@ -3,7 +3,7 @@
   'use strict';
   const { h, raw, $, $$ } = Q, root = $('#root');
   const C = (window.C = { D: null, views: {}, acts: {}, view: 'queue' });
-  const PL = { light: 'ライト', solo: '単体', standard: 'スタンダード', premium: 'プレミアム' };
+  const PL = Object.fromEntries(Object.entries(window.QPLANS || {}).map(([k, v]) => [k, v.short]));
   const LV = { high: '要対応', mid: '注意', low: '順調' };
   C.PL = PL; C.LV = LV; C.X = raw('<button class="x" data-x aria-label="閉じる">' + Q.ic.x + '</button>');
   C.safeUrl = u => (/^https?:\/\/[^\s]+$/i.test(u || '') ? u : '');
@@ -168,7 +168,7 @@
   C.views.chat = id => {
     clearInterval(inboxTimer); if (convoStop) { convoStop(); convoStop = null; }
     if (id) return convo(+id);
-    Q.mount(root, C.shell('chat', h`${C.head('CHAT', '相談', 'クライアントごとの会話です。未読が上に並びます。新しいメッセージは自動で届きます。')}<div id="ib-box">${C.skel('ib-sk')}</div>`));
+    Q.mount(root, C.shell('chat', h`${C.head('CHAT', '相談', 'クライアントごとの会話です。未読が上に並びます。新しいメッセージは自動で届きます。')}${Q.demo && Q.demo.on ? '' : h`<a class="btn sm" href="/talk" style="margin-bottom:12px">みんな・具体化AI</a>`}<div id="ib-box">${C.skel('ib-sk')}</div>`));
     let sig = '';
     const load = () => Q.get('/k/inbox').then(j => {
       const box = $('#ib-box'); if (!box) return clearInterval(inboxTimer);

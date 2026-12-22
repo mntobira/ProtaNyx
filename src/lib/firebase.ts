@@ -14,7 +14,7 @@ async function keys(force = false) {
   return cache.keys
 }
 
-export type FirebaseId = { uid: string; email: string }
+export type FirebaseId = { uid: string; email: string; name: string }
 export type FirebaseResult = { ok: true; id: FirebaseId } | { ok: false; error: 'invalid' | 'expired' | 'aud' | 'unverified' | 'provider' | 'stale' | 'unavailable' }
 
 /** ログインしてから何秒以内のトークンを受け付けるか（使い回し・盗用の窓を短くする） */
@@ -24,7 +24,8 @@ export async function verifyFirebaseIdToken(token: string, projectId: string): P
   try {
     if (!projectId) return { ok: false, error: 'invalid' }
     const [h, p, sig] = String(token || '').split('.'); if (!h || !p || !sig) return { ok: false, error: 'invalid' }
-    const head = jsonOf(h), pay = jsonOf(p)
+    let head: any, pay: any
+    try { head = jsonOf(h); pay = jsonOf(p); unb64u(sig) } catch { return { ok: false, error: 'invalid' } }
     if (head.alg !== 'RS256' || !head.kid) return { ok: false, error: 'invalid' }
     let jwk = (await keys()).find(k => k.kid === head.kid)
     if (!jwk) jwk = (await keys(true)).find(k => k.kid === head.kid)
@@ -43,7 +44,7 @@ export async function verifyFirebaseIdToken(token: string, projectId: string): P
     if (pay.firebase?.sign_in_provider !== 'google.com') return { ok: false, error: 'provider' }
     if (!pay.email) return { ok: false, error: 'invalid' }
     if (pay.email_verified !== true && pay.email_verified !== 'true') return { ok: false, error: 'unverified' }
-    return { ok: true, id: { uid: pay.sub, email: String(pay.email).toLowerCase() } }
+    return { ok: true, id: { uid: pay.sub, email: String(pay.email).toLowerCase(), name: String(pay.name || '').trim().slice(0, 40) } }
   } catch { return { ok: false, error: 'unavailable' } }
 }
 export const _resetFirebaseCache = () => { cache = null }

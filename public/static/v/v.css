@@ -872,3 +872,23 @@ body:has(.sheet-wrap) .fxlan { opacity: 0; transition: opacity .2s; }
 .msg.fail .link { border: 1px solid var(--ink2); border-radius: 8px; margin-left: 6px; background: var(--card); }
 .msg.fail small, .msg.me.fail small { color: var(--ink); opacity: 1; }
 .msg.fail small::before { content: "！"; color: var(--rose); font-weight: 700; }
+
+/* チャット上部の「次にやること」 */
+.ch-top { position: sticky; top: calc(58px + env(safe-area-inset-top)); z-index: 20; display: grid; gap: 6px; margin-bottom: 12px; }
+.ch-next { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 14px; background: #171d38; border: 1px solid var(--line2); box-shadow: 0 10px 24px -18px rgba(0,0,0,.8); }
+.ch-next > div { flex: 1; min-width: 0; } .ch-next small { display: block; font-size: 11.5px; color: var(--ink2); } .ch-next b { display: block; font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ch-next .btn { flex: none; }
+.ch-todo { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #171d38; border: 1px solid var(--line2); font-size: 12.5px; }
+@media (min-width: 900px) { .ch-top { top: 10px; } }
+
+/* メンバーのチャット */
+.talk { max-width: 640px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px 24px; }
+.talk .h1 { margin: 10px 0 6px; } .talk > .mute { margin-bottom: 14px; font-size: 13px; }
+.talk .composer { bottom: 14px; margin-top: 8px; }
+.tk-row { display: flex; align-items: center; gap: 12px; padding: 14px; margin-top: 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line2); color: inherit; text-decoration: none; }
+.tk-row.ai { border-color: var(--pk); }
+.tk-row .av { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--btn); color: var(--on); font-weight: 700; }
+.tk-t { flex: 1; min-width: 0; } .tk-t b, .tk-t small { display: block; } .tk-t small { color: var(--ink2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg.bounce { max-width: 94%; border: 1px solid var(--pk); white-space: normal; }
+.sg { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line2); } .sg-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.ch-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; } .ch-seg > * { justify-content: center; text-align: center; }

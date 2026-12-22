@@ -1,4 +1,5 @@
 // Vercel（Node.js 関数）用の入口。Cloudflare 版と同じ Hono アプリを、Turso の D1 互換アダプタで動かす。
+import { createHmac } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { createClient } from '@libsql/client/web'
 import app from '../index'
@@ -8,6 +9,13 @@ import MIGRATIONS from 'virtual:migrations'
 
 // 体験用アカウントは、指定がなければ表示する（出したくないときは DEMO_MODE=0）
 if (process.env.DEMO_MODE === undefined) process.env.DEMO_MODE = '1'
+
+// SESSION_SECRET が未設定（16文字未満）のときは、サーバーだけが持つ Turso のトークンから作る。
+// Turso のトークンを入れ替えると全員が一度ログアウトになる。SESSION_SECRET を設定すれば、そちらを使う
+if (String(process.env.SESSION_SECRET || '').length < 16) {
+  const t = process.env.TURSO_AUTH_TOKEN || process.env.LIBSQL_AUTH_TOKEN || ''
+  if (t.length >= 16) process.env.SESSION_SECRET = createHmac('sha256', t).update('protanyx-session').digest('hex')
+}
 
 const url = (process.env.TURSO_DATABASE_URL || process.env.LIBSQL_URL || '').trim().replace(/^libsql:\/\//, 'https://')
 const token = process.env.TURSO_AUTH_TOKEN || process.env.LIBSQL_AUTH_TOKEN || undefined
@@ -43,9 +51,19 @@ const listener = getRequestListener(async (req: Request) => {
   let r = req
   if (proto === 'https') { const u = new URL(req.url); if (u.protocol !== 'https:') { u.protocol = 'https:'; r = new Request(u, req) } }
   const p = new URL(r.url).pathname
-  if (p === '/api/health' && !client) return Response.json({ ok: true, db: false, note: 'TURSO_DATABASE_URL is not set' })
+  // 公開先の状態の確認用。設定の有無だけを返す（値は返さない）
+  if (p === '/api/health') {
+    let db = false
+    if (client) try { await setup(); db = true } catch (e) { console.error('db setup failed', e) }
+    const session = String(process.env.SESSION_SECRET || '').length >= 16
+    const note = !client ? 'TURSO_DATABASE_URL is not set' : !db ? 'database connection failed' : !session ? 'SESSION_SECRET is not set (16+ chars)' : undefined
+    const google = !!(process.env.FIREBASE_API_KEY && process.env.FIREBASE_AUTH_DOMAIN && process.env.FIREBASE_PROJECT_ID)
+    const coach = /@/.test(process.env.COACH_GOOGLE_EMAIL || '')
+    const ai = !!process.env.GEMINI_API_KEY
+    return Response.json({ ok: db && session, db, session, google, coach, ai, note }, { headers: { 'Cache-Control': 'no-store' } })
+  }
   // 画面（HTML・SW・マニフェスト・設定の確認）はDBなしで返す。DBが要るパスだけ、準備（マイグレーション）を待つ
-  const needsDb = (p.startsWith('/api/') && p !== '/api/health' && p !== '/api/config') || p.startsWith('/cal/')
+  const needsDb = (p.startsWith('/api/') && p !== '/api/config') || p.startsWith('/cal/')
   if (needsDb) try { await setup() } catch (e) { console.error('db setup failed', e); return Response.json({ ok: false, error: 'db_setup' }, { status: 503 }) }
   const wu = waitUntilOf()
   const env = { ...process.env, DB }

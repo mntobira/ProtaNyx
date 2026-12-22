@@ -6,6 +6,7 @@ import { all, limit, one, run } from '../lib/db'
 import { nickname } from '../lib/names'
 import { PLANS } from '../lib/plans'
 import { verifyFirebaseIdToken } from '../lib/firebase'
+import { allowedEmails } from '../lib/members'
 
 export const auth = new Hono<Env>()
 const emailOk = (e: string) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(e) && e.length <= 254
@@ -98,8 +99,11 @@ auth.post('/auth/google', async c => {
       const nopw = await hashPassword(crypto.randomUUID() + crypto.randomUUID())
       if (lonely) { await run(db, 'UPDATE users SET email=?, pass_hash=? WHERE id=?', email, nopw, lonely.id); k = { ...lonely, email, pass_hash: nopw } }
       else if (!coaches.length) {
-        const ins = await run(db, 'INSERT INTO users (role,email,name,pass_hash,plan,onboarded) VALUES (?,?,?,?,?,1)', 'coach', email, '谷 涼介', nopw, 'premium')
-        k = await one<User>(db, 'SELECT * FROM users WHERE id=?', ins.meta?.last_row_id)
+        // 先にお客様として入っていたメールをコーチにした場合は、そのアカウントをコーチに切り替える
+        const same = await one<User>(db, 'SELECT * FROM users WHERE lower(email)=?', email)
+        if (same) await run(db, "UPDATE users SET role='coach', coach_id=NULL, onboarded=1, pass_hash=? WHERE id=?", nopw, same.id)
+        const ins = same ? null : await run(db, 'INSERT INTO users (role,email,name,pass_hash,plan,onboarded) VALUES (?,?,?,?,?,1)', 'coach', email, '谷 涼介', nopw, 'premium')
+        k = await one<User>(db, 'SELECT * FROM users WHERE id=?', same ? same.id : ins?.meta.last_row_id)
       } else return c.json({ ok: false, error: 'contract' }, 403)
     }
     if (!k) return c.json({ ok: false, error: 'invalid' }, 500)
@@ -114,8 +118,21 @@ auth.post('/auth/google', async c => {
     if (cand && cand.google_sub && cand.google_sub !== sub) return c.json({ ok: false, error: 'contract' }, 403)
     u = cand
   }
+  // 許可したメール（members.ts）は、登録がなくても最初のログインでアカウントを作る
+  if (!u && allowedEmails(c.env).includes(email)) {
+    if (await one(db, 'SELECT id FROM users WHERE lower(email)=?', email)) return c.json({ ok: false, error: 'contract' }, 403)
+    const coach = await one<{ id: number }>(db, "SELECT id FROM users WHERE role='coach' ORDER BY id LIMIT 1")
+    const ins = await run(db, 'INSERT INTO users (role,email,name,pass_hash,plan,coach_id,google_sub) VALUES (?,?,?,?,?,?,?)', 'client', email, r.id.name || email.split('@')[0], await hashPassword(crypto.randomUUID() + crypto.randomUUID()), 'premium', coach?.id ?? null, sub)
+    await run(db, 'UPDATE users SET handle=? WHERE id=?', nickname(ins.meta.last_row_id), ins.meta.last_row_id)
+    u = await one<User>(db, 'SELECT * FROM users WHERE id=?', ins.meta.last_row_id)
+  }
+  // 許可メールを、パスワードで先に登録していた場合は、Googleで本人確認できた時点でそのパスワードを無効にする
+  if (u && !u.google_sub && allowedEmails(c.env).includes(email)) {
+    u.pass_hash = await hashPassword(crypto.randomUUID() + crypto.randomUUID())
+    await run(db, 'UPDATE users SET pass_hash=? WHERE id=?', u.pass_hash, u.id)
+  }
   if (!u || (u.contract_status && u.contract_status !== 'active')) return c.json({ ok: false, error: 'contract' }, 403)
-  if (!u.google_sub) await run(db, 'UPDATE users SET google_sub=? WHERE id=? AND google_sub IS NULL', sub, u.id)
+  if (!u.google_sub) { await run(db, 'UPDATE users SET google_sub=? WHERE id=? AND google_sub IS NULL', sub, u.id); u.google_sub = sub }
   await startSession(c, u)
   return c.json({ ok: true, user: publicUser(u) })
 })
