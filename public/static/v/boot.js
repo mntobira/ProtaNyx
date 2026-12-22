@@ -11,6 +11,7 @@
     if (!m.ok) return App.welcome('login');
     if (m.user.role === 'coach') { location.href = '/coach'; return; }
     App.start();
+    if (Q.push) Q.push.sync('client');
   });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { try { navigator.serviceWorker.register('/sw.js'); } catch (e) {} }
 })();

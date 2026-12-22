@@ -167,26 +167,10 @@
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (App.tab === 'set') App.views.set(); });
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const b64 = s => { const p = '='.repeat((4 - (s.length % 4)) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
   App.acts.install = () => {
     if (deferred) { deferred.prompt(); deferred.userChoice.finally(() => { deferred = null; }); return; }
-    Q.sheet(() => h`<div class="sheet-h"><h3>ホーム画面に追加</h3>${X()}</div>
-      <ol class="steps">${isIos() ? h`<li>Safariでこのページを開きます。</li><li>下部の共有ボタン（□↑）を押します。</li><li>「ホーム画面に追加」を選びます。</li><li>ホーム画面のアイコンから起動します。</li>`
-        : h`<li>ブラウザのメニュー（︙）を開きます。</li><li>「アプリをインストール」または「ホーム画面に追加」を選びます。</li><li>ホーム画面のアイコンから起動します。</li>`}</ol>
-      <p class="mute" style="margin-top:12px">iPhoneは iOS 16.4 以降でホーム画面に追加したアプリのみ通知を受け取れます。</p>`);
+    Q.push.sheet(isIos() ? 'ios' : 'other');
   };
-  App.acts.pushOn = el => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return Q.toast('この端末・ブラウザは通知に対応していません', 'error');
-    if (isIos() && !standalone()) return App.acts.install();
-    Q.busy(el, true);
-    Q.get('/c/push/key').then(k => {
-      if (!k.ok || !k.ready) { Q.busy(el, false); return Q.toast('通知の配信設定はまだ有効化されていません。現在はアプリ内のメッセージでお知らせします', 'error'); }
-      return Notification.requestPermission().then(p => { if (p !== 'granted') throw new Error('denied'); return navigator.serviceWorker.ready; })
-        .then(reg => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(k.key) }))
-        .then(sub => Q.post('/c/push/subscribe', sub.toJSON())).then(r => { Q.busy(el, false); Q.toast(r.ok ? '通知を有効にしました' : '登録に失敗しました', r.ok ? '' : 'error'); if (App.tab === 'set') App.views.set(); });
-    }).catch(() => { Q.busy(el, false); Q.toast('通知が許可されませんでした', 'error'); });
-  };
-
   /* ---------- カレンダー連携 ---------- */
   App.acts.calOpen = () => {
     Q.sheet(() => h`<div class="sheet-h"><h3>カレンダー連携</h3>${X()}</div><div id="cal-box"><div class="skel"></div></div>`);
@@ -209,14 +193,14 @@
 
   /* ---------- 設定・連携 ---------- */
   App.views.set = () => {
-    const S = App.S, chat = S.chat && S.chat.mode !== 'none', perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    const S = App.S, chat = S.chat && S.chat.mode !== 'none';
     const row = (t, d, btn) => h`<div class="set-r"><div><b>${t}</b><p class="mute">${d}</p></div>${btn}</div>`;
     Q.mount(root, App.shell('set', h`${App.head('', '設定', S.user.name + 'さん・' + S.plan.label + 'プラン（月額 ¥' + S.plan.price.toLocaleString() + '）')}
       <div class="sec" style="margin-top:6px"><h2 class="h2">連携</h2></div>
       <section class="card set">${row('はじめのガイド', '目標と行動の決め方を4枚で見直せます。', h`<button class="btn sm" data-do="tour">見る</button>`)}
         ${row('カレンダー', '行動予定をカレンダーアプリに反映します（購読）。', h`<button class="btn sm" data-do="calOpen">設定</button>`)}
         ${row('ホーム画面に追加', standalone() ? 'ホーム画面から起動しています。' : 'アプリとして起動でき、通知も受け取れます。', standalone() ? h`<span class="tag sun">設定済み</span>` : h`<button class="btn sm" data-do="install">手順を見る</button>`)}
-        ${row('通知', perm === 'granted' ? 'この端末では通知が許可されています。' : '行動の30分前、ノートの期限、セッション前日と1時間前、コーチのコメントをお知らせします。', perm === 'granted' ? h`<span class="tag sun">許可済み</span>` : h`<button class="btn sm" data-do="pushOn">有効にする</button>`)}</section>
+        <div class="set-r" id="push-row"></div></section>
       <div class="sec"><h2 class="h2">プライバシー</h2></div>
       <section class="card set">${row('進捗の公開', S.share ? '公開中です。ニックネーム・目標の要約・今週の取り組み分野のみ表示されます。' : '公開していません（初期設定）。', h`<button class="btn sm" data-do="shareSheet">${S.share ? '設定を変更' : '設定する'}</button>`)}
         ${row('AIの利用について', App.AI_NOTE + '送信するのはコメント案の作成に必要な範囲の記録です。', '')}</section>
@@ -228,5 +212,6 @@
       <div class="sec"><h2 class="h2">アカウント</h2></div>
       <section class="card set">${row('プラン', 'プランの変更はコーチにご連絡ください。', chat ? h`<a class="btn sm" href="#/chat">相談する</a>` : '')}
         ${row('ログアウト', 'この端末からログアウトします。', h`<button class="btn sm ghost" data-do="logout">ログアウト</button>`)}</section>`));
+    Q.push.draw('client', $('#push-row'));
   };
 })();

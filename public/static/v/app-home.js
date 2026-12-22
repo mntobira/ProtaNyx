@@ -110,6 +110,7 @@
       <div class="heado"><p class="eyebrow">${Q.md(S.weekStart)} 〜 ${Q.md(S.weekEnd)}</p><h2 class="big">${line}</h2></div>
       <div class="wk" role="list" aria-label="今週">${wkcols}</div><div class="lg-sp">${legend()}</div>
       <div class="hp-cols"><div>
+      <div id="push-banner"></div>
       ${(S.surveys || []).map(x => h`<button class="banner" data-do="svAns" data-id="${x.id}"><span><b>${x.title}（約1分）</b><br><span class="mute">${x.kind === 'pre' ? (x.session_at ? Q.at(x.session_at) + ' のセッションの準備に使います。' : '準備に使います。') : x.kind === 'post' ? '次回の準備に使います。' : 'コーチからの質問です。'}</span></span>${raw(Q.ic.arrow)}</button>`)}
       ${S.survey && !(S.surveys || []).some(x => x.kind === 'post') ? h`<button class="banner" data-do="survey"><span><b>セッション後アンケート（約1分）</b><br><span class="mute">次回の準備に使用します。</span></span>${raw(Q.ic.arrow)}</button>` : ''}
       ${S.session && S.session.at ? h`<section class="card sea" style="margin-top:16px"><div class="row sb wrap"><div><p class="eyebrow">次回のセッション</p><p style="font-size:17px;font-weight:700;margin-top:4px">${Q.at(S.session.at)}</p>${S.session.note ? h`<p class="mute">${S.session.note}</p>` : ''}</div><div class="row">${S.session.meet ? h`<a class="btn ink sm" href="${S.session.meet}" target="_blank" rel="noopener noreferrer">オンラインで参加</a>` : ''}<button class="btn sm" data-do="book">日程を変更</button></div></div></section>`
@@ -129,6 +130,7 @@
           <div class="pips" aria-hidden="true">${[0, 1, 2, 3].map(i => h`<i class="${i < mp ? 'lit' : ''}">${raw(Q.starSvg())}</i>`)}</div>
           <p class="mute" style="margin-top:10px">${S.plan.key === 'light' ? (mp >= 4 ? '4件の承認に達しました。無料コーチング1回の権利が付与されます。' : `あと${4 - mp}件の承認で無料コーチング1回。`) : '月4件の承認が目安です。'}</p></section></div></aside></div>`));
     App.drawHomeMap();
+    Q.push.banner('client', $('#push-banner'), S.pushReady);
   };
 
   /* アンケート */

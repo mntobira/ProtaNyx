@@ -5,3 +5,15 @@ DEMO_MODE=1
 # AIの下書き（コーチ画面）に使うGeminiのキー。サーバー側だけで使う。実際の値はここに書かず .dev.vars か本番のシークレットに入れる
 # GEMINI_API_KEY=
 # GEMINI_MODEL=gemini-flash-lite-latest
+# Googleログイン（Firebase Authentication）。Firebaseコンソールの「ウェブアプリ」の設定値。公開してよい値で、秘密ではない。3つそろうと、ログイン画面にボタンが出る
+# FIREBASE_API_KEY=
+# FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+# FIREBASE_PROJECT_ID=your-project
+# FIREBASE_APP_ID=
+# スマホへの通知（Web Push）。鍵は `npm run gen:vapid` で作る。VAPID_PRIVATE_JWK と CRON_SECRET は秘密なので、実際の値は .dev.vars か本番の環境変数にだけ入れる
+# VAPID_PUBLIC=
+# VAPID_PRIVATE_JWK=
+# VAPID_SUBJECT=mailto:you@example.com
+# CRON_SECRET=
+# コーチとして「Googleでログイン」できるメール（1つだけ）。設定すると、コーチはGoogleだけで入る（パスワードでは入れない）。FIREBASE_* が使える状態のときだけ有効
+# COACH_GOOGLE_EMAIL=you@gmail.com

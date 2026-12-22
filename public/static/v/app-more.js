@@ -175,7 +175,10 @@
   const linkify = t => raw(Q.esc(t).replace(/https?:\/\/[^\s<]+/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>'));
   const dayOf = iso => { const d = new Date(utc(iso)); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; };
   const hmOf = iso => { const d = new Date(utc(iso)); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-  const bubble = m => { const me = m.sender_role === 'client'; return h`<div class="msg ${me ? 'me' : 'them'}${m.auto ? ' auto' : ''}${m.pending ? ' pend' : ''}" data-id="${m.id}">${linkify(m.body)}<small>${m.auto ? '自動送信・' : ''}${m.pending ? '送信中' : hmOf(m.created_at)}${me && m.is_read ? '・既読' : ''}</small></div>`; };
+  /* 次の行動を決める質問：行動を選ぶ → いつやるか選ぶ、の2タップ。選択肢の中身と日時はサーバーが決める */
+  let ASKW = [];
+  const askBox = m => m.kind === 'ask' && !m.answered && m.choices && m.choices.length ? h`<div class="ask" data-ask="${m.id}"><div class="ask-opts">${m.choices.map((c, i) => h`<button type="button" class="ask-b" data-i="${i}"><b>${c.t}</b><small>${c.m}分・${c.p}</small></button>`)}<button type="button" class="ask-b rest" data-rest="1">今週は休む</button></div></div>` : m.kind === 'ask' && m.answered ? h`<p class="ask-done">${m.answer === 'rest' ? '今週は休むと答えました' : '選んだ行動：' + m.answer}</p>` : '';
+  const bubble = m => { const me = m.sender_role === 'client'; return h`<div class="msg ${me ? 'me' : 'them'}${m.auto ? ' auto' : ''}${m.pending ? ' pend' : ''}${m.failed ? ' fail' : ''}${m.kind === 'ask' ? ' askm' : ''}" data-id="${m.id}">${linkify(m.body)}${askBox(m)}<small>${m.auto ? '自動送信・' : ''}${m.failed ? '送れませんでした' : m.pending ? '送信中' : hmOf(m.created_at)}${me && m.is_read && !m.pending && !m.failed ? '・既読' : ''}${m.failed ? h` <button type="button" class="link" data-retry="${m.cid}">もう一度送る</button>` : ''}</small></div>`; };
   const bubbles = (msgs, firstUnread) => { let last = ''; const out = []; msgs.forEach(m => { const d = dayOf(m.created_at); if (d !== last) { last = d; out.push(h`<p class="day"><span>${d}</span></p>`); } if (firstUnread && m.id === firstUnread) out.push(h`<p class="newdiv"><span>ここから新着</span></p>`); out.push(bubble(m)); }); return out; };
   const STARTERS = ['今週の進め方を相談したい', '行動がなかなか決められない', '目標をつくり直したい', 'セッションの日程を相談したい'];
 
@@ -183,50 +186,104 @@
     if (!box.isConnected) return;
     if (!j.ok) return Q.mount(box, App.empty('chat', '読み込めませんでした。'));
     if (App.S && App.S.chat) App.S.chat.unread = 0;
-    let msgs = j.messages, sig = '', sending = false; const name = j.coach || '谷 涼介';
+    ASKW = j.whens || []; let msgs = j.messages, sig = ''; const name = j.coach || '谷 涼介';
+    const num = arr => arr.reduce((a, m) => (typeof m.id === 'number' ? Math.max(a, m.id) : a), 0);
+    let seen = num(msgs);
     const firstUnread = (msgs.find(m => m.sender_role === 'coach' && !m.is_read) || {}).id;
     const hasMine = () => msgs.some(m => m.sender_role === 'client');
     Q.mount(box, h`<section class="chat-head"><span class="av">${name.slice(0, 1)}</span><div><b>${name} コーチ</b><small>メッセージはコーチに届きます。確認でき次第、返信します。</small></div><i class="live" aria-hidden="true"></i></section>
       <div class="chat" id="ch-list" aria-live="polite"></div>
       <div class="quick" id="ch-quick"></div>
-      <form class="composer" id="ch-f"><textarea name="b" rows="1" maxlength="800" placeholder="コーチへのメッセージ" aria-label="メッセージ"></textarea><button class="btn pri sm" type="submit">送る</button></form><p class="err" id="ch-err" role="alert"></p>`);
+      <form class="composer" id="ch-f"><textarea name="b" rows="1" maxlength="800" placeholder="コーチへのメッセージ" aria-label="メッセージ"></textarea><button class="btn pri sm" type="submit">送る</button></form><p class="err" id="ch-err" role="alert"></p><p class="mute net" id="ch-net" role="status" hidden>つながっていません。つながると、自動で続けます。</p>`);
     const list = $('#ch-list'), f = $('#ch-f'), ta = f.elements.b, quick = $('#ch-quick');
     const near = () => innerHeight + scrollY > document.body.scrollHeight - 160;
     const draw = force => {
-      const s = msgs.map(m => m.id + ':' + (m.is_read ? 1 : 0)).join(',');
+      const s = msgs.map(m => m.id + ':' + (m.is_read ? 1 : 0) + (m.answered ? 'a' : '') + (m.pending ? 'p' : '') + (m.failed ? 'f' : '')).join(',');
       if (!force && s === sig) return; sig = s; const stick = force || near();
       Q.mount(list, msgs.length ? bubbles(msgs, firstUnread) : h`<p class="mute chat-none">まだメッセージはありません。<br>思いついたことを、ひとことからどうぞ。</p>`);
       quick.hidden = hasMine(); if (!hasMine()) Q.mount(quick, STARTERS.map(t => h`<button type="button" class="chip" data-t="${t}">${t}</button>`));
       if (stick) scrollTo(0, document.body.scrollHeight);
     };
+    /* 送信中・送信失敗のものは、サーバーの一覧とは別に持つ（送信IDで突き合わせる） */
+    const unsettled = () => msgs.filter(m => m.pending || m.failed), settled = () => msgs.filter(m => !m.pending && !m.failed);
+    const setAll = arr => { msgs = arr.concat(unsettled().filter(u => !arr.some(m => m.cid && m.cid === u.cid))); seen = Math.max(seen, num(arr)); };
+    const merge = arr => {
+      let fresh = false; const base = settled();
+      arr.forEach(m => {
+        const t = unsettled().find(x => m.cid && x.cid === m.cid); if (t) msgs = msgs.filter(x => x !== t);
+        const i = base.findIndex(x => x.id === m.id);
+        if (i >= 0) Object.assign(base[i], m); else { base.push(m); if (m.sender_role === 'coach') fresh = true; }
+        seen = Math.max(seen, m.id);
+      });
+      base.sort((a, b) => a.id - b.id); msgs = base.concat(unsettled()); return fresh;
+    };
+    const reload = () => Q.get('/c/chat').then(k => { if (k.ok) { setAll(k.messages); ASKW = k.whens || ASKW; draw(true); } });
+    list.addEventListener('click', e => {
+      const rt = e.target.closest('[data-retry]'); if (rt) { const t = msgs.find(x => x.cid === rt.dataset.retry && x.failed); if (t) sendOne(t); return; }
+      const box = e.target.closest('[data-ask]'); if (!box) return; const id = box.dataset.ask, m = msgs.find(x => String(x.id) === id); if (!m) return;
+      const done = r => { if (!r.ok) { $('#ch-err').textContent = r.error === 'done' ? 'もう答えています' : Q.errMsg(r, { invalid: 'いまは選べません。もう一度開いてください' }); Q.busy(e.target.closest('button'), false); return reload(); } Q.toast(r.rest ? 'また声をかけますね' : Q.at(r.at) + ' に予定を入れました'); if (Q.fx && Q.fx.spark) Q.fx.spark(innerWidth * .5, innerHeight * .5, 10); reload(); App.refresh && App.refresh(); };
+      const rest = e.target.closest('[data-rest]'); if (rest) { Q.busy(rest, true); return Q.post('/c/chat/' + id + '/pick', { rest: true }).then(done); }
+      const w = e.target.closest('[data-w]'); if (w) { Q.busy(w, true); return Q.post('/c/chat/' + id + '/pick', { i: +box.dataset.pick, when: w.dataset.w }).then(done); }
+      const c = e.target.closest('[data-i]'); if (!c) return; box.dataset.pick = c.dataset.i; const ch = m.choices[+c.dataset.i];
+      Q.mount(box, h`<p class="ask-q"><b>${ch.t}</b><br><small class="mute">いつやりますか？</small></p><div class="ask-opts">${ASKW.map(x => h`<button type="button" class="ask-b w" data-w="${x.k}">${x.label}</button>`)}<button type="button" class="ask-b back" data-back="1">選び直す</button></div>`);
+    });
+    list.addEventListener('click', e => { if (e.target.closest('[data-back]')) draw(true); });
     quick.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; ta.focus(); if (Q.fx && Q.fx.type) Q.fx.type(ta, b.dataset.t); else ta.value = b.dataset.t; });
     const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
     ta.addEventListener('input', fit);
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); } });
-    f.addEventListener('submit', e => {
-      e.preventDefault(); const t = ta.value.trim(); if (!t || sending) return; sending = true; $('#ch-err').textContent = '';
-      const tmp = { id: 'tmp', sender_role: 'client', body: t, created_at: new Date().toISOString(), is_read: 0, pending: true };
-      msgs = msgs.concat(tmp); draw(true); ta.value = ''; fit();
-      Q.post('/c/chat', { body: t }).then(r => {
-        if (!r.ok) { sending = false; msgs = msgs.filter(m => m !== tmp); draw(true); ta.value = t; return ($('#ch-err').textContent = Q.errMsg(r)); }
-        if (Q.fx && Q.fx.spark) { const rc = f.getBoundingClientRect(); Q.fx.spark(rc.right - 40, rc.top, 8); }
-        Q.get('/c/chat').then(k => { sending = false; if (k.ok) { msgs = k.messages; draw(true); } });
-      });
-    });
-    draw(true);
-    /* 新しいメッセージを、画面を開いたまま受け取る */
-    const tick = () => {
-      if (!list.isConnected) return clearInterval(timer);
-      if (document.hidden || sending) return;
-      Q.get('/c/chat').then(k => {
-        if (!k.ok || !list.isConnected || sending) return;
-        const gotNew = k.messages.some(m => m.sender_role === 'coach' && !msgs.some(x => x.id === m.id));
-        msgs = k.messages; draw(false);
-        if (gotNew && Q.fx && Q.fx.spark) { Q.fx.spark(innerWidth * .3, innerHeight * .55, 7); }
+    /* 送る：画面にはすぐ出す。送信IDを付けるので、通信が切れて再送しても二重にならない。連続して送ってもよい */
+    const newCid = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const sendOne = tmp => {
+      tmp.pending = true; tmp.failed = false; draw(true);
+      return Q.post('/c/chat', { body: tmp.body, cid: tmp.cid }).then(r => {
+        if (r.ok) { tmp.pending = false; tmp.id = r.id; tmp.is_read = 0; draw(true); if (!r.dup && Q.fx && Q.fx.spark) { const rc = f.getBoundingClientRect(); Q.fx.spark(rc.right - 40, rc.top, 8); } return; }
+        if (r.error === 'network' || !r.status || r.status >= 500) { tmp.pending = false; tmp.failed = true; draw(true); return; }
+        msgs = msgs.filter(x => x !== tmp); draw(true); if (!ta.value) { ta.value = tmp.body; fit(); }
+        $('#ch-err').textContent = Q.errMsg(r, { too_many: '送りすぎです。少し待ってからお試しください' });
       });
     };
-    const timer = setInterval(tick, 6000);
+    f.addEventListener('submit', e => {
+      e.preventDefault(); const t = ta.value.trim(); if (!t) return; $('#ch-err').textContent = '';
+      const tmp = { id: 'tmp' + Date.now() + Math.random().toString(36).slice(2, 5), cid: newCid(), sender_role: 'client', body: t, created_at: new Date().toISOString(), is_read: 0, pending: true };
+      msgs = msgs.concat(tmp); ta.value = ''; fit(); sendOne(tmp);
+    });
+    draw(true);
+    /* 受け取る：新着だけを軽く取る。画面が見えている間は3秒ごと。つながらないときは間隔を延ばし、つながったら自動で戻る */
+    let fails = 0, timer = 0, busy = false;
+    const net = ok => { const n = $('#ch-net'), lv = $('.chat-head .live'); if (n) n.hidden = ok; if (lv) lv.classList.toggle('off', !ok); };
+    const poll = () => {
+      if (busy || document.hidden) return Promise.resolve();
+      busy = true;
+      return Q.get('/c/chat/poll?after=' + seen).then(k => {
+        busy = false; if (!list.isConnected) return;
+        if (!k.ok) { if (k.status === 401) return; if (++fails >= 2) net(false); return; }
+        fails = 0; net(true);
+        const fresh = merge(k.messages);
+        msgs.forEach(m => { if (m.sender_role === 'client' && typeof m.id === 'number' && m.id <= (k.readUpTo || 0)) m.is_read = 1; });
+        draw(false);
+        if (fresh && Q.fx && Q.fx.spark) Q.fx.spark(innerWidth * .3, innerHeight * .55, 7);
+        if (App.S && App.S.chat) App.S.chat.unread = 0;
+        msgs.filter(m => m.failed).forEach(sendOne);
+      }).catch(() => { busy = false; });
+    };
+    const stop = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', wake); removeEventListener('online', wake); };
+    const next = () => { clearTimeout(timer); if (!list.isConnected) return stop(); timer = setTimeout(() => poll().then(next), Math.min(20000, 3000 * (1 + fails))); };
+    function wake() { if (!list.isConnected) return stop(); if (!document.hidden) { clearTimeout(timer); poll().then(next); } }
+    document.addEventListener('visibilitychange', wake); addEventListener('online', wake);
+    next();
   });
+
+  /* チャット以外の画面にいても、コーチからの返信が来たら印と一言でお知らせする（見えている間だけ・30秒ごと） */
+  App.chatDot = () => {
+    const S = App.S; if (!S || !S.chat || S.chat.mode === 'none') return; const n = S.chat.unread || 0;
+    $$('a.dk[href="#/chat"]').forEach(a => { const side = !!a.closest('.side'), cls = side ? 'badge' : 'dot'; let el = a.querySelector('.' + cls); if (n && !el) { el = document.createElement(side ? 'span' : 'i'); el.className = cls; a.appendChild(el); } if (el) { if (!n) el.remove(); else if (side) el.textContent = n; } });
+    $$('.menubtn').forEach(b => { let d = b.querySelector('.dot'); if (n && !d) { d = document.createElement('i'); d.className = 'dot'; b.appendChild(d); } if (d && !n) d.remove(); });
+  };
+  setInterval(() => {
+    const S = App.S; if (document.hidden || !S || !S.chat || S.chat.mode === 'none' || (location.hash || '').indexOf('#/chat') === 0) return;
+    Q.get('/c/chat/unread').then(j => { if (!j.ok || !j.info) return; const was = S.chat.unread || 0; S.chat.unread = j.info.unread; App.chatDot(); if (j.info.unread > was) Q.toast('コーチからメッセージが届きました'); });
+  }, 30000);
 
   App.views.chat = () => {
     Q.mount(root, App.shell('chat', h`<div class="pgh"><h1 class="h1">コーチに相談</h1></div><div id="ch-box"><div class="skel"></div></div>`));
