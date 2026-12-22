@@ -78,7 +78,7 @@
 
   document.addEventListener('click', e => { const el = e.target.closest('[data-do]'); if (!el) return; const f = App.acts[el.dataset.do]; if (f) { e.preventDefault(); f(el, e); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('.node[data-do]')) { const f = App.acts[e.target.dataset.do]; if (f) { e.preventDefault(); f(e.target, e); } } });
-  App.acts.logout = () => Q.post('/auth/logout').then(() => { App.S = null; location.hash = ''; App.welcome('login'); });
+  App.acts.logout = () => Q.push.leave('client').then(() => Q.post('/auth/logout')).then(() => { App.S = null; location.hash = ''; App.welcome('login'); });
   App.acts.closeSheet = () => Q.closeSheets();
   App.acts.reloadPage = () => location.reload();
   window.addEventListener('hashchange', () => { if (App.S) App.render(); });
@@ -98,14 +98,14 @@
     if (mode === 'login') form = h`<form id="w-f" class="stack" novalidate>
       <label class="f"><span>メールアドレス</span><input class="in" name="email" type="email" inputmode="email" autocomplete="username" required></label>
       <label class="f"><span>パスワード</span><input class="in" name="pw" type="password" autocomplete="current-password" required></label>
-      <p class="err" id="w-err"></p><button class="btn pri block" type="submit">ログイン</button></form><div id="w-g" class="w-g" hidden><p class="or"><span>または</span></p><div id="w-gbtn"></div><p class="mute" style="text-align:center">契約中のGoogleアカウントだけ入れます。</p></div>`;
+      <p class="err" id="w-err"></p><button class="btn pri block" type="submit">ログイン</button></form><div id="w-g" class="w-g" hidden><p class="or"><span>または</span></p><button class="btn gbtn block" type="button" data-do="gsign"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>Googleでログイン</span></button><p class="mute" style="text-align:center">契約中のGoogleアカウントだけ入れます。</p></div>`;
     else form = h`<form id="w-f" class="stack" novalidate>
       <label class="f"><span>招待コード（コーチから届きます）</span><input class="in code" name="code" maxlength="12" autocapitalize="characters" autocomplete="off" required style="font-size:18px"></label>
       <label class="f"><span>お名前</span><input class="in" name="name" maxlength="40" autocomplete="name" required></label>
       <label class="f"><span>メールアドレス</span><input class="in" name="email" type="email" inputmode="email" autocomplete="username" required></label>
       <label class="f"><span>パスワード（8文字以上）</span><input class="in" name="pw" type="password" autocomplete="new-password" minlength="8" required></label>
       <p class="err" id="w-err"></p><button class="btn pri block" type="submit">登録する</button></form>`;
-    if (mode === 'login') Q.cfg().then(j => { if (j && j.google) App.googleInit(j.google); });
+    if (mode === 'login') Q.cfg().then(j => { if (j && j.firebase) { const w = $('#w-g'), f = $('#w-f'); if (w && f) { f.parentNode.insertBefore(w, f); w.classList.add('top'); w.hidden = false; } } });
     Q.fetchConfig().then(demo => {
       const box = $('#w-demo'); if (!box || !demo) return;
       Q.mount(box, h`<details class="demo"><summary>体験用アカウントで入る</summary><p class="mute">パスワードは自動で入ります。</p><div class="chips">${[['premium@quest.demo', 'プレミアム'], ['standard@quest.demo', 'スタンダード'], ['light@quest.demo', 'ライト'], ['solo@quest.demo', '単体']].map(d => h`<button class="chip" type="button" data-do="demo" data-e="${d[0]}">${d[1]}</button>`)}</div></details>`);
@@ -129,28 +129,24 @@
       const v = n => (f.elements[n] ? f.elements[n].value.trim() : '');
       if (mode === 'login') {
         if (!v('email') || !f.elements.pw.value) { err.textContent = 'メールとパスワードを入れてください'; return; }
-        Q.busy(b, true); Q.post('/auth/login', { email: v('email'), password: f.elements.pw.value }).then(j => enter(j, b, err, { invalid: 'メールかパスワードが違います', contract: '契約が確認できません。コーチに連絡してください', too_many: '何度か続けて失敗しました。10分ほど待ってください' }));
+        Q.busy(b, true); Q.post('/auth/login', { email: v('email'), password: f.elements.pw.value }).then(j => enter(j, b, err, { invalid: 'メールかパスワードが違います', contract: '契約が確認できません。コーチに連絡してください', coach_google: 'コーチは「Googleでログイン」から入ってください', too_many: '何度か続けて失敗しました。10分ほど待ってください' }));
       } else {
         if (!v('code') || !v('name') || !v('email') || f.elements.pw.value.length < 8) { err.textContent = 'すべて入れてください（パスワードは8文字以上）'; return; }
         Q.busy(b, true); Q.post('/auth/register', { code: v('code'), name: v('name'), email: v('email'), password: f.elements.pw.value }).then(j => enter(j, b, err, { code: '招待コードが違うか、すでに使われています', exists: 'このメールは登録済みです。ログインしてください', email: 'メールの形式をご確認ください', password: 'パスワードは8文字以上です', name: 'お名前を入れてください', too_many: '試行が続きました。しばらく待ってください' }));
       }
     });
   };
-  /* Googleログイン：公式ボタンを読み込み、受け取ったIDトークンをサーバーに送る（検証と契約の確認はサーバー） */
-  const GERR = { contract: 'このGoogleアカウントでは、契約が確認できません。コーチに連絡してください', invalid: 'Googleの確認に失敗しました。もう一度お試しください', nonce: '時間がたちました。もう一度お試しください', too_many: '試行が続きました。しばらく待ってください', unavailable: 'いま確認できません。しばらくして試してください' };
-  App.googleInit = cid => {
-    const box = $('#w-gbtn'), wrap = $('#w-g'); if (!box || !wrap) return;
-    const go = () => Q.get('/auth/google/nonce').then(n => {
-      if (!n.ok || !window.google || !google.accounts) return;
-      google.accounts.id.initialize({ client_id: cid, nonce: n.nonce, ux_mode: 'popup', auto_select: false, callback: r => {
-        const err = $('#w-err'); if (err) err.textContent = '';
-        Q.post('/auth/google', { credential: r.credential, nonce: n.nonce }).then(j => { if (j.ok) return enter(j, null, err || { textContent: '' }, {}); const e = $('#w-err'); if (e) e.textContent = GERR[j.error] || GERR.invalid; go(); });
-      } });
-      google.accounts.id.renderButton(box, { type: 'standard', theme: 'filled_black', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ja', width: Math.min(340, box.parentElement.clientWidth || 300) });
-      wrap.hidden = false;
-    });
-    if (window.google && google.accounts) return go();
-    const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = go; document.head.appendChild(sc);
+  /* Googleログイン（Firebase Authentication）：ボタンを押したときだけ公式SDK（自前配信の fb.js）を読み込む。検証と契約の確認はサーバー */
+  const GERR = { contract: 'このGoogleアカウントでは、契約が確認できません。コーチに連絡してください', invalid: 'Googleの確認に失敗しました。もう一度お試しください', too_many: '試行が続きました。しばらく待ってください', unavailable: 'いま確認できません。しばらくして試してください', blocked: 'ポップアップがブロックされました。許可してもう一度お試しください', network: '通信できませんでした。電波のよい所でもう一度お試しください', domain: 'このアドレスでは、Googleログインがまだ許可されていません。コーチに連絡してください' };
+  const FBERR = { 'auth/popup-blocked': 'blocked', 'auth/network-request-failed': 'network', 'auth/unauthorized-domain': 'domain', 'auth/operation-not-allowed': 'domain', 'auth/invalid-api-key': 'domain', 'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'domain' };
+  const loadFb = () => window.QFB ? Promise.resolve() : new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = '/static/v/fb.js'; sc.onload = ok; sc.onerror = ng; document.head.appendChild(sc); });
+  App.acts.gsign = el => {
+    const err = $('#w-err'); if (err) err.textContent = ''; const say = k => { const e = $('#w-err'); if (e) e.textContent = GERR[k] || GERR.invalid; };
+    Q.busy(el, true);
+    Q.cfg().then(j => { if (!j || !j.firebase) throw 0; return loadFb().then(() => QFB.login(j.firebase)); }).then(r => {
+      if (r.error) { Q.busy(el, false); if (r.error !== 'auth/popup-closed-by-user' && r.error !== 'auth/cancelled-popup-request') say(FBERR[r.error] || 'invalid'); return; }
+      return Q.post('/auth/google', { credential: r.token }).then(j => { if (j.ok) return enter(j, null, err || { textContent: '' }, {}); Q.busy(el, false); say(j.error); });
+    }).catch(() => { Q.busy(el, false); say('network'); });
   };
   function enter(j, b, err, map) {
     if (!j.ok) { if (b) Q.busy(b, false); err.textContent = Q.errMsg(j, map); return; }

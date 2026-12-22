@@ -2,19 +2,20 @@ import { Hono } from 'hono'
 import type { Env, User } from '../types'
 import { body, endSession, ipOf, startSession, str, currentUser } from '../lib/guard'
 import { hashPassword, verifyPassword } from '../lib/crypto'
-import { limit, one, run } from '../lib/db'
+import { all, limit, one, run } from '../lib/db'
 import { nickname } from '../lib/names'
 import { PLANS } from '../lib/plans'
-import { verifyGoogleIdToken } from '../lib/google'
-import { signToken, verifyToken } from '../lib/crypto'
-import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
-import { isSecure, secretOf } from '../lib/guard'
+import { verifyFirebaseIdToken } from '../lib/firebase'
 
 export const auth = new Hono<Env>()
 const emailOk = (e: string) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(e) && e.length <= 254
-export const publicUser = (u: User) => ({ id: u.id, role: u.role, name: u.name, email: u.email, plan: u.plan, planLabel: PLANS[u.plan].label, handle: u.handle, onboarded: !!u.onboarded })
+export const publicUser = (u: User) => ({ id: u.id, role: u.role, name: u.name, email: u.email, plan: u.plan, planLabel: PLANS[u.plan].label, handle: u.handle, onboarded: !!u.onboarded, google: !!u.google_sub })
 
-auth.get('/config', c => c.json({ ok: true, demo: c.env.DEMO_MODE === '1', google: c.env.GOOGLE_CLIENT_ID || null }))
+// 画面に渡す公開設定。Firebaseのウェブ用設定は公開してよい値（秘密ではない）。3つそろったときだけ有効
+export const firebaseCfg = (e: any) => (e.FIREBASE_API_KEY && e.FIREBASE_AUTH_DOMAIN && e.FIREBASE_PROJECT_ID ? { apiKey: e.FIREBASE_API_KEY, authDomain: e.FIREBASE_AUTH_DOMAIN, projectId: e.FIREBASE_PROJECT_ID, ...(e.FIREBASE_APP_ID ? { appId: e.FIREBASE_APP_ID } : {}) } : null)
+// コーチとしてGoogleで入れるメール（1つだけ）。環境変数 COACH_GOOGLE_EMAIL。未設定なら、Googleでコーチは入れない
+export const coachEmail = (e: any) => { const v = String(e.COACH_GOOGLE_EMAIL || '').trim().toLowerCase(); return emailOk(v) ? v : '' }
+auth.get('/config', c => c.json({ ok: true, demo: c.env.DEMO_MODE === '1', firebase: firebaseCfg(c.env) }))
 auth.get('/me', async c => { const u = await currentUser(c); return u ? c.json({ ok: true, user: publicUser(u) }) : c.json({ ok: false, error: 'unauthorized' }, 401) })
 
 auth.post('/auth/login', async c => {
@@ -26,7 +27,11 @@ auth.post('/auth/login', async c => {
   const dummy = 'pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
   const ok = await verifyPassword(pw, u ? u.pass_hash : dummy)
   if (!u || !ok) return c.json({ ok: false, error: 'invalid' }, 401)
+  // 体験用アカウント（@quest.demo）は、DEMO_MODE=1 のときだけパスワードで入れる。本番では、データが残っていても入れない
+  if (/@quest\.demo$/i.test(u.email) && c.env.DEMO_MODE !== '1') return c.json({ ok: false, error: 'invalid' }, 401)
   if (u.role === 'client' && u.contract_status && u.contract_status !== 'active') return c.json({ ok: false, error: 'contract' }, 403)
+  // コーチのGoogleメールが指定され、Googleログインも使えるときは、コーチはGoogleだけで入る（パスワードでは入れない）
+  if (u.role === 'coach' && coachEmail(c.env) && firebaseCfg(c.env)) return c.json({ ok: false, error: 'coach_google' }, 403)
   await startSession(c, u)
   return c.json({ ok: true, user: publicUser(u) })
 })
@@ -68,25 +73,40 @@ auth.post('/setup', async c => {
   return c.json({ ok: true })
 })
 
-// ---------- Googleログイン（契約中のクライアントだけ） ----------
-// 1) nonce を発行（短命の署名付きクッキーにも入れる）  2) 画面が Google から ID トークンを受け取り、ここへ送る
-// 3) 署名・宛先・期限・nonce・メール確認を検証  4) すでに登録された「契約中」のユーザーにだけ紐づけてセッションを発行（自動登録はしない）
-auth.get('/auth/google/nonce', async c => {
-  if (!c.env.GOOGLE_CLIENT_ID) return c.json({ ok: false, error: 'disabled' }, 404)
-  const n = crypto.randomUUID().replace(/-/g, '')
-  setCookie(c, 'qc_n', await signToken({ n, exp: Math.floor(Date.now() / 1000) + 600 }, secretOf(c)), { httpOnly: true, sameSite: 'Lax', secure: isSecure(c), path: '/api/auth', maxAge: 600 })
-  return c.json({ ok: true, nonce: n })
-})
+// ---------- Googleログイン（Firebase Authentication・契約中のクライアントだけ） ----------
+// 画面が Firebase SDK で Google にログイン → ID トークンをここへ送る → 署名・宛先・期限・メール確認・Google経由を検証
+// → すでに登録された「契約中」のユーザーにだけ紐づけてセッションを発行（自動登録はしない）
 auth.post('/auth/google', async c => {
-  const cid = c.env.GOOGLE_CLIENT_ID; if (!cid) return c.json({ ok: false, error: 'disabled' }, 404)
+  const fb = firebaseCfg(c.env); if (!fb) return c.json({ ok: false, error: 'disabled' }, 404)
   const b = await body(c), db = c.env.DB
   if (!(await limit(db, `glogin:ip:${ipOf(c)}`, 20, 600))) return c.json({ ok: false, error: 'too_many' }, 429)
-  const ck = getCookie(c, 'qc_n'), p = ck ? await verifyToken(ck, secretOf(c)) : null
-  const nonce = str(b.nonce, 80); deleteCookie(c, 'qc_n', { path: '/api/auth' })
-  if (!p || !nonce || p.n !== nonce) return c.json({ ok: false, error: 'nonce' }, 400)
-  const r = await verifyGoogleIdToken(typeof b.credential === 'string' ? b.credential.slice(0, 4000) : '', cid, nonce)
+  const r = await verifyFirebaseIdToken(typeof b.credential === 'string' ? b.credential.slice(0, 4000) : '', fb.projectId)
   if (!r.ok) return c.json({ ok: false, error: r.error === 'unavailable' ? 'unavailable' : 'invalid' }, r.error === 'unavailable' ? 503 : 401)
-  const { sub, email } = r.id
+  const sub = r.id.uid, email = r.id.email
+  // コーチ：指定されたメールのときだけ。ほかのGoogleアカウントは、コーチにはなれない
+  if (coachEmail(c.env) && email === coachEmail(c.env)) {
+    let k = await one<User>(db, "SELECT * FROM users WHERE google_sub=? AND role='coach'", sub)
+    if (!k) {
+      const mine = await one<User>(db, "SELECT * FROM users WHERE role='coach' AND lower(email)=?", email)
+      if (mine && mine.google_sub && mine.google_sub !== sub) return c.json({ ok: false, error: 'contract' }, 403)
+      k = mine
+    }
+    if (!k) {
+      // まだコーチがいなければ作る。1人だけいる未紐づけのコーチ（体験用など）は、この人に引き継ぐ
+      const coaches = await all<User>(db, "SELECT * FROM users WHERE role='coach'")
+      const lonely = coaches.length === 1 && !coaches[0].google_sub ? coaches[0] : null
+      const nopw = await hashPassword(crypto.randomUUID() + crypto.randomUUID())
+      if (lonely) { await run(db, 'UPDATE users SET email=?, pass_hash=? WHERE id=?', email, nopw, lonely.id); k = { ...lonely, email, pass_hash: nopw } }
+      else if (!coaches.length) {
+        const ins = await run(db, 'INSERT INTO users (role,email,name,pass_hash,plan,onboarded) VALUES (?,?,?,?,?,1)', 'coach', email, '谷 涼介', nopw, 'premium')
+        k = await one<User>(db, 'SELECT * FROM users WHERE id=?', ins.meta?.last_row_id)
+      } else return c.json({ ok: false, error: 'contract' }, 403)
+    }
+    if (!k) return c.json({ ok: false, error: 'invalid' }, 500)
+    if (!k.google_sub) await run(db, 'UPDATE users SET google_sub=? WHERE id=? AND google_sub IS NULL', sub, k.id)
+    await startSession(c, k)
+    return c.json({ ok: true, user: publicUser(k) })
+  }
   // 紐づけ済み（sub）を最優先。なければ、コーチが登録した契約メール（なければ登録メール）と一致する人
   let u = await one<User>(db, "SELECT * FROM users WHERE google_sub=? AND role='client'", sub)
   if (!u) {

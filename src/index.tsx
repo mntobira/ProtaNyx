@@ -13,6 +13,8 @@ import { buildIcs } from './lib/ics'
 import { publicBase } from './lib/url'
 import { addDays, localPlus, todayJ } from './lib/dates'
 import { isPlan } from './lib/plans'
+import { runReminders } from './lib/tools'
+import { pushReady } from './lib/push'
 
 const app = new Hono<Env>()
 app.use('*', secureHeaders)
@@ -41,6 +43,19 @@ app.get('/cal/:file', async c => {
 })
 
 app.get('/api/health', c => c.json({ ok: true, service: 'quest-coaching', ts: new Date().toISOString() }))
+
+// 定期実行の入口（Vercel Cron・外部の定期アクセス用）。CRON_SECRET（16文字以上）を Authorization: Bearer で送った時だけ動く。
+// ふだんは「誰かがアプリを開いたとき」に通知を作る。これを5分おきに呼ぶと、誰も開いていなくても30分前などの通知が届く。
+const sameSecret = (a: string, b: string) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0 }
+app.all('/api/cron/tick', async c => {
+  if (c.req.method !== 'GET' && c.req.method !== 'POST') return c.json({ ok: false, error: 'method' }, 405)
+  const sec = String(c.env.CRON_SECRET || '')
+  if (sec.length < 16) return c.json({ ok: false, error: 'cron_disabled' }, 503)
+  const got = (c.req.header('authorization') || '').replace(/^Bearer\s+/i, '')
+  if (!sameSecret(got, sec)) { await limit(c.env.DB, `cronbad:${ipOf(c)}`, 1000, 3600); return c.json({ ok: false, error: 'unauthorized' }, 401) }
+  const made = await runReminders(c.env.DB, c.env)
+  return c.json({ ok: true, made, push: pushReady(c.env), at: new Date().toISOString() })
+})
 
 // 体験申込（D1に保存）
 app.post('/api/apply', async c => {

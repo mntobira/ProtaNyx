@@ -73,21 +73,38 @@ Hono + Vite + Cloudflare Pages + D1。
 | `GEMINI_API_KEY` | Gemini のキー（secret） |
 | `GEMINI_MODEL` | モデル名（任意） |
 | `GEMINI_BASE` | API の接続先（任意） |
-| `VAPID_PUBLIC` / `VAPID_PRIVATE_JWK` / `VAPID_SUBJECT` | プッシュ通知用（任意） |
-| `GOOGLE_CLIENT_ID` | Googleログイン用のクライアントID（任意。未設定ならボタンは出ない） |
+| `VAPID_PUBLIC` / `VAPID_PRIVATE_JWK` / `VAPID_SUBJECT` | プッシュ通知用（任意）。鍵は `npm run gen:vapid` で作る。`VAPID_PRIVATE_JWK` は秘密 |
+| `CRON_SECRET` | 時刻どおりの通知を起こす合言葉（16文字以上・秘密）。`/api/cron/tick` が使う |
+| `PUSH_SCHEDULE` | Vercel のビルド時だけ使う（任意）。例 `*/15 * * * *`。Schedules（ベータ）を `config.json` に出す |
+| `FIREBASE_API_KEY` / `FIREBASE_AUTH_DOMAIN` / `FIREBASE_PROJECT_ID` | Googleログイン（Firebase）用。3つそろうとボタンが出る。公開してよい値（任意） |
+| `FIREBASE_APP_ID` | 同上（任意・なくても動く） |
+| `COACH_GOOGLE_EMAIL` | コーチとしてGoogleで入れるメール（1つだけ）。設定し、Googleログインも使える状態のときは、コーチはパスワードで入れない |
 
 ローカルは `.dev.vars` に書く（コミットしない）。
 
 ## 通知
 
-アクセス時に遅延実行（cron は使わない）。重複は `notices` テーブルで防ぐ。
+手順は `docs/手順書.md`（Firebase と通知の設定、iPhone の追加手順、つまずき表）を見る。
 
-- 行動の30分前
-- セッションの前日（26時間以内）と1時間前（接続URL付き）
-- 日曜のノート提出期限
-- コーチのコメント到着（承認・差し戻し）
+**作る側**（チャットに自動投稿し、鍵があれば端末にも送る）
+- 行動の30分前／セッションの前日（26時間以内）と1時間前（接続URL付き）／日曜のノート提出期限／コーチのコメント（承認・差し戻し）／アンケート・次の一歩の質問。
+- コーチ宛：クライアントの行動の提出、クライアントのチャット。
+- 重複は `notices` テーブルで防ぐ。作るのは `runReminders`（`src/lib/tools.ts`）。
 
-すべてチャットに自動投稿。プッシュ鍵が設定されていれば、端末にも送る。
+**送る側**（`src/lib/push.ts`）
+- Web Push（RFC 8291 aes128gcm）を Web Crypto だけで暗号化。VAPID（ES256）で署名。Firebase は使わない。
+- 送り先は配信サービスの許可リスト（FCM・Mozilla・Apple・Windows）だけ。鍵の形も検査する。404/410 の登録は自動で削除。
+- 契約が停止の人には送らない。ログアウトで、その端末の登録を外す。1人5台まで。
+- API：`/api/c/push/*` と `/api/k/push/*`（`status` `key` `subscribe` `unsubscribe` `test`）。テスト送信は10分に6回まで。
+
+**時刻どおりに起こす**（`GET|POST /api/cron/tick`、`Authorization: Bearer $CRON_SECRET`）
+- Vercel Hobby の従来クーロンは1日1回まで。細かい指定を入れるとデプロイが失敗するため、従来クーロンは使わない。
+- Vercel Schedules（ベータ）を使うなら、ビルド変数 `PUSH_SCHEDULE='*/15 * * * *'`（Hobby は最短15分・最大15分ずれる。Pro は1分）。
+- 外部の定期実行サービスから、上のURLを呼んでもよい。何も設定しないときは、誰かが開いたときだけ作る。
+
+**iPhone**：iOS 16.4 以降で、ホーム画面に追加したアプリだけが受け取れる。Safari とホーム画面のアプリはログイン状態が別。アプリ内に手順の画面がある（`public/static/v/push.js`）。
+
+**確認**：`npm run gen:vapid`（鍵を作る）／`npm run check:push`（環境変数の検査）／`npm run check:push -- --url=https://…`（公開URLの検査）。
 
 ## カレンダー
 
@@ -100,6 +117,9 @@ npm run build                 # public/static は build 時に dist へコピー
 pm2 start ecosystem.config.cjs   # wrangler pages dev dist（ポート3000）
 pm2 restart webapp            # build 後
 npm run db:reset              # pm2 を止めてから実行（約60秒）
+npm run gen:vapid             # 通知用の鍵を作る（画面に出すだけ。保存しない）
+npm run check:push            # 通知の環境変数を検査
+npm run check:firebase        # Googleログインの環境変数を検査
 ```
 
 デモ用アカウント（`DEMO_MODE=1` のときのみ表示。パスワード `quest-demo-2026`）：
@@ -285,12 +305,44 @@ Vercel が 404 になっていた原因は、Vercel 用のビルド設定と入�
 - 3つだけ決める：なりたい姿（長期）→ 分野 → 最初の一歩。最後に「5分でできる目標ですか？」を確認（大丈夫なので、進む／決め直す）。
 - あとから決めたいときは「あとで」で飛ばせる。完了すると、最初のクエスト達成の画面が出る。
 
-### Googleログイン（契約中の人だけ）
-- 方式：Google Identity Services（IDトークン）＋サーバー側の検証（`src/lib/google.ts`。Web CryptoでRS256・JWKS・aud/iss/exp/nonce/email_verified）。Firebase SDKは使っていない（重くなるため）。
-- 通すのは「すでに登録された契約中のアカウント」だけ。照合は google_sub → 契約メール → 登録メールの順。新規作成はしない。
-- コーチ画面の「設定」で、契約の状態（契約中／停止）とGoogleログインに使うメールを管理する。停止にすると、パスワードでも入れず、既存のセッションも止まる。
-- 設定手順：Google Cloud Console → 認証情報 → OAuthクライアントID（ウェブアプリ）→ 承認済みのJavaScript生成元に公開URLを入れる → 出てきたクライアントIDを `GOOGLE_CLIENT_ID` に設定。
-- CSPの注意：既定は `script-src 'self'` のまま。`GOOGLE_CLIENT_ID` を設定したときだけ、`/` のCSPに accounts.google.com（script・frame・connect）を足す。未設定ならCSPは変わらない。
+### Googleログイン（Firebase Authentication・契約中の人だけ）
+- 方式：Firebase Authentication の Google ログイン。画面のSDKは自前配信（`public/static/v/fb.js`・124KB／gzip 37KB）で、ログイン画面の「Googleでログイン」を押したときだけ読み込む。ふだんの画面は重くならない。
+- サーバー側の検証：`src/lib/firebase.ts`（Web Crypto のみ）。署名（RS256・Googleの公開鍵）・iss・aud（＝プロジェクトID）・期限・iat・auth_time（10分以内）・メール確認済み・Google経由、をすべて確認する。
+- 通すのは「すでに登録された契約中のアカウント」だけ。照合は firebase uid（`google_sub`）→ 契約メール → 登録メールの順。自動の新規作成はしない。別のuidが同じメールで来ても入れない。
+- コーチ画面の「設定」で、契約の状態（契約中／停止）とGoogleログインに使うメールを管理する。停止にすると、パスワードでも入れず、既存のセッションも切れる。
+- 端末にログイン状態は残さない（Firebase側は inMemory。サーバーのセッションだけが残る）。
+- `FIREBASE_*` が3つそろっていないときは、ボタンも出ず、CSPも変わらない。
+
+#### 準備の手順（Firebaseコンソールでやること）
+1. https://console.firebase.google.com/ → 「プロジェクトを追加」。名前は `protanyx` など。Googleアナリティクスは「オフ」でよい。
+2. 左メニュー「構築」→「Authentication」→「始める」→「Sign-in method」→「Google」を有効にする（サポートメールは自分のアドレス）。他の方法（メール/パスワードなど）は有効にしない。
+3. 同じ画面の「設定」→「承認済みドメイン」に、公開するドメインを追加する（例：`xxxx.vercel.app`。独自ドメインを使うなら、そのドメインも）。`localhost` と `プロジェクトID.firebaseapp.com` は最初から入っている。
+4. 「ユーザーの操作」（Settings → User actions）で「サインアップを有効にする」を **オフ** にすると、契約外の人がFirebase側にアカウントを作れなくなる（この手順は任意。アプリ側でも契約外は入れない）。
+5. プロジェクトの設定（歯車）→「全般」→「マイアプリ」→「ウェブ（</>）」でアプリを登録 → 表示される `firebaseConfig` の次の3つ（あれば4つ）を控える：`apiKey` / `authDomain` / `projectId`（`appId` は任意）。これらは **公開してよい値**（秘密ではない）。サービスアカウントの鍵（JSON）は **使わない・作らない**。
+6. 環境変数に入れる（下の表）。Vercelなら Settings → Environment Variables に `FIREBASE_API_KEY` `FIREBASE_AUTH_DOMAIN` `FIREBASE_PROJECT_ID`（`FIREBASE_APP_ID`）を追加して、再デプロイ。手元なら `.dev.vars` に書く。
+7. 確認：`npm run check:firebase`（形式の確認）／`node scripts/check-firebase.mjs --online --domain=xxxx.vercel.app`（Googleが有効か・承認済みドメインに入っているかを、Firebaseに問い合わせて確認）。
+8. コーチ画面 → クライアントの「設定」→「契約とGoogleログイン」で、契約者のGoogleのメールを登録して「契約中」にする。本人が「Googleでログイン」を押すと、初回だけメールと本人が紐づく。
+
+#### つまずきやすい点
+- 「このアドレスでは、Googleログインがまだ許可されていません」→ 手順3の承認済みドメインに、いま開いているドメインが無い。
+- 「ポップアップがブロックされました」→ ブラウザのポップアップを許可。iPhoneのホーム画面から開いた場合も、ポップアップが出る。
+- 「契約が確認できません」→ コーチ画面で、そのGoogleのメールが契約メールに登録され「契約中」になっているか確認。
+- CSPの追加（`FIREBASE_*` が3つそろったときの `/` だけ）：script-src に `https://apis.google.com`、frame-src に `https://<authDomain>` と `https://accounts.google.com`、connect-src に `identitytoolkit.googleapis.com` / `securetoken.googleapis.com` / `www.googleapis.com`。`unsafe-inline`（script）・`unsafe-eval`・画像やフォントの外部許可は増やさない。`/coach` は変わらない。
+- SDKの更新：`npm i -D firebase@latest` → `npm run build:fb` → `public/static/v/fb.js` をコミット。
+
+#### コーチのGoogleログイン（`COACH_GOOGLE_EMAIL`）
+- 環境変数 `COACH_GOOGLE_EMAIL` に書いた **1つのメールだけ** が、Googleでコーチとして入れる。ほかのGoogleアカウントは、コーチにはなれない（クライアントとしては、これまでどおり契約中の人だけ）。
+- コーチがまだいなければ、そのメールでコーチを作る。コーチが1人だけいて未紐づけ（体験用など）なら、その人をこのメールに引き継ぐ。最初に入ったGoogleの利用者（uid）に紐づき、あとから同じメールの別uidでは入れない。
+- `FIREBASE_*` もそろっているときは、コーチはパスワードで入れなくなる（締め出し防止のため、Googleが使えないときはパスワードのまま）。
+- 入れなくなったときの戻し方：Vercel の `COACH_GOOGLE_EMAIL` を消して再デプロイ（パスワードで入れる状態に戻る。ただし、引き継いだコーチのパスワードは使えない乱数に替わっている）。
+- 本番の設定例：`COACH_GOOGLE_EMAIL=taniryousuke0421@gmail.com`。体験用のコーチ（`coach@quest.demo`）を引き継ぐと、体験用のクライアントや記録はそのまま残る。引き継ぎたいときは、DBに体験用データが入ってから（Vercelは `DEMO_MODE` が `1` か未設定の状態で1回開く）、`DEMO_MODE=0` に切り替える。
+- `DEMO_MODE=0` のあいだ、`@quest.demo` のアカウントは、データが残っていてもパスワードで入れない。
+- 実装：`src/routes/auth.ts`（`coachEmail`・`/auth/google`）。
+
+#### 契約者だけのアカウント運用（議事録#3 D-17）
+- 本番では、管理アプリ（コーチ画面）に登録した契約者だけを配る。体験用アカウントは使わない。
+- 体験用アカウントを隠すには `DEMO_MODE=0`（Vercel の既定は、指定がなければ `1`＝表示）。`npm run check:firebase` は、`DEMO_MODE=1` のときに注意を出す。
+- 契約者の追加：招待コード（コーチ画面）で登録 → 設定で契約メールを入れる → Googleでもパスワードでも入れる。
 
 ### アンケート（`sent_surveys`）
 - セッションの3日前になると「事前アンケート」（調子・できたこと・困りごと・話したいこと）が自動で届く。
@@ -313,3 +365,20 @@ Vercel が 404 になっていた原因は、Vercel 用のビルド設定と入�
 - チャットから「次の行動を決める質問」を送り、ホームで整理する流れ。
 - Googleログインの本番確認（クライアントIDが必要）。
 - Vercelへの実デプロイ（手元では `vercel build` まで確認）。
+
+### チャットの「次の行動を決める質問」（`messages.kind='ask'`・migration 0007）
+- いま予定が1件もなく、テーマがある人に、週に1回（未回答なら3日あける）チャットへ自動で質問が届く。cronは使わず、チャットを開いたときなどの遅延実行（`runReminders`）。
+- 選択肢は本人のテーマから作る行動案（最大3つ）＋「今週は休む」。行動を押す → いつやるか（今夜・明日の朝・明日の夜・週末）を押す、の2タップで、行動が予定に入る。
+- 行動案と日時はサーバーが決めて照合する（画面から勝手な文言・日時は送れない）。二重タップは「回答済み」で防ぐ。回答はコーチのチャットにも「〇〇を明日の朝にやります」と届く。
+- API：`GET /api/c/chat`（`whens` と、未回答の質問の `choices`）／`POST /api/c/chat/:id/pick`（`{i, when}` または `{rest:true}`）。
+- 未実装：チャットでの目標づくり（FR-26）。質問文のAI生成。
+
+## 2026-12-21 追加　実際に使えるチャットと、Googleログインの正式導入
+- チャットは「新しい分だけ」を3秒ごとに確認（画面が見えている間だけ。切れたら間隔を延ばす）。WebSocketはCloudflare Pages/Vercelでは使えないため。
+- 送信は送信ID（`cid`）で二重防止（migration 0008。`messages(user_id, cid)` の一意索引）。送った瞬間に画面に出て、失敗すると「送れませんでした」＋「もう一度送る」。つながると自動で再送。
+- 既読：お客様の送信にもコーチの送信にも付く。未読は、お客様側はタブとホームの点・トースト、コーチ側は一覧のバッジ・トースト。
+- API：`GET /api/c/chat/poll?after=`、`GET /api/c/chat/unread`、`GET /api/k/clients/:id/poll?after=`、`GET /api/k/unread`、`GET /api/k/system`（公開の設定の確認。秘密の値は返さない）。
+- コーチ「機能の実装状況」に「公開の設定」カード（Googleログイン／コーチのメール／体験用アカウント／公開URL／通知／定期実行／AI）。
+- Googleログイン：契約メール一致のクライアントとCOACH_GOOGLE_EMAILのコーチのみ。手順は `docs/手順書.md`。
+- キャッシュ版は `protanyx-v23`。
+- 未実装：常時接続による即時配信（外部のリアルタイムサービスが必要）。FR-26/27/29/30。

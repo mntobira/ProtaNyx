@@ -16,7 +16,11 @@
     "typecheck": "tsc --noEmit -p .",
     "build:vercel": "node scripts/build-vercel.mjs",
     "vercel:build": "node scripts/build-vercel.mjs",
-    "vercel:deploy": "npx vercel build --prod --yes && npx vercel deploy --prebuilt --prod"
+    "vercel:deploy": "npx vercel build --prod --yes && npx vercel deploy --prebuilt --prod",
+    "build:fb": "node scripts/build-fb.mjs",
+    "check:firebase": "node scripts/check-firebase.mjs",
+    "check:push": "node scripts/check-push.mjs",
+    "gen:vapid": "node scripts/gen-vapid.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -27,6 +31,7 @@
     "@hono/vite-build": "^1.11.1",
     "@hono/vite-dev-server": "^0.26.1",
     "esbuild": "^0.28.2",
+    "firebase": "^13.5.1",
     "vite": "^8.1.4",
     "wrangler": "^4.110.0"
   },

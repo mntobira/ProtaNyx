@@ -4,7 +4,7 @@ import { pushTo } from './push'
 import { all, one, run } from './db'
 import { addDays, localPlus, monthOf, nowLocal, todayJ, weekStartOf } from './dates'
 import { PLANS } from './plans'
-import { DOMAINS, monthlyAnalysis } from './ai'
+import { DOMAINS, firstActionHints, monthlyAnalysis } from './ai'
 import { ERR_TEXT } from './drafts'
 import { composeLog } from './journal'
 import { nodesWithStars, streakOf } from './stats'
@@ -308,12 +308,44 @@ export async function ensurePayments(db: any, month: string) {
    セッション前日・1時間前、行動の30分前、週報の提出期限（日曜）をチャットに自動投稿し、可能ならプッシュも送る。 */
 const WD = ['月', '火', '水', '木', '金', '土', '日']
 const dayLabel = (d: string) => (d === todayJ() ? '今日' : d === addDays(todayJ(), 1) ? '明日' : `${+d.slice(5, 7)}/${+d.slice(8)}(${WD[(new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7]})`)
-export const note = async (db: any, env: any, uid: number, key: string, text: string) => {
+export const note = async (db: any, env: any, uid: number, key: string, text: string, extra?: { kind: string; choices: unknown }) => {
   const r = await run(db, 'INSERT OR IGNORE INTO notices (user_id,k) VALUES (?,?)', uid, key)
   if (!r.meta.changes) return 0
-  await run(db, "INSERT INTO messages (user_id,sender_role,body,auto,is_read) VALUES (?,'coach',?,1,0)", uid, text)
-  if (env) { try { await pushTo(env, uid) } catch { /* 通知失敗は無視 */ } }
+  if (extra) await run(db, "INSERT INTO messages (user_id,sender_role,body,auto,is_read,kind,choices) VALUES (?,'coach',?,1,0,?,?)", uid, text, extra.kind, JSON.stringify(extra.choices))
+  else await run(db, "INSERT INTO messages (user_id,sender_role,body,auto,is_read) VALUES (?,'coach',?,1,0)", uid, text)
+  if (env) { try { await pushTo(env, uid, { title: /【アンケート】/.test(text) ? 'アンケートが届きました' : /次の一歩|最初の一歩/.test(text) ? '次の一歩を決めましょう' : 'ProtaNyx からのお知らせ', body: text.replace(/^【[^】]*】/, ''), url: '/#/chat', tag: 'n' }) } catch { /* 通知失敗は無視 */ } }
   return 1
+}
+// 「次の行動を決める質問」。候補は本人のテーマから作る（最大3つ）。押すと、その行動が予定に入る
+export const ASK_REST = 'rest'
+export async function askChoices(db: any, uid: number) {
+  const nodes = await all<any>(db, "SELECT id,title,kind FROM nodes WHERE user_id=? ORDER BY CASE kind WHEN 'branch' THEN 0 ELSE 1 END, pos, id LIMIT 12", uid)
+  const recent = new Set((await all<any>(db, 'SELECT title FROM actions WHERE user_id=? ORDER BY id DESC LIMIT 20', uid)).map(a => a.title))
+  const wk = Math.floor(Date.parse(todayJ()) / (7 * 86400_000)), out: { t: string; m: number; p: string; node: number | null }[] = []
+  // 週ごとに、取り上げるテーマをずらす
+  const order = nodes.map((_, i) => nodes[(i + wk) % nodes.length])
+  for (const nd of order) {
+    if (out.length >= 3) break
+    const hints = firstActionHints(nd.title).filter(t => !recent.has(t) && t.length <= 60)
+    if (hints.length) out.push({ t: hints[(wk + out.length) % hints.length], m: 15, p: '自宅', node: nd.id })
+  }
+  if (!out.length) out.push({ t: '今週やりたいことを3行メモに書く', m: 10, p: '自宅', node: null })
+  return out
+}
+// 「いつやるか」の選択肢（日本時間）。サーバーで作り直して照合するので、画面から勝手な日時は送れない
+export function askWhens() {
+  const now = nowLocal(), today = todayJ(), out: { k: string; label: string; at: string }[] = []
+  if (now.slice(11, 16) < '18:30') out.push({ k: 'eve', label: '今夜 20:00', at: `${today}T20:00` })
+  const tm = addDays(today, 1)
+  out.push({ k: 'am', label: '明日の朝 8:00', at: `${tm}T08:00` }, { k: 'pm', label: '明日の夜 20:00', at: `${tm}T20:00` })
+  const dowN = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7 // 月=0
+  const sat = addDays(today, dowN <= 5 ? 5 - dowN : 6), satAt = `${sat}T10:00`
+  if (sat > tm && satAt > now) out.push({ k: 'sat', label: `週末 ${dayLabel(sat)} 10:00`, at: satAt })
+  return out.slice(0, 4)
+}
+export async function askNext(db: any, env: any, uid: number, key: string) {
+  const choices = await askChoices(db, uid)
+  return note(db, env, uid, key, '今週の最初の一歩を、ここで決めましょう。どれならできそうですか？ 押すだけで予定に入ります。', { kind: 'ask', choices })
 }
 export async function runReminders(db: any, env?: any) {
   const now = nowLocal(), today = todayJ(); let n = 0
@@ -329,6 +361,9 @@ export async function runReminders(db: any, env?: any) {
   for (const u of pre) if (await note(db, env, u.id, `pre:${u.next_session_at}`, '【アンケート】次のセッションの事前アンケート（約1分）が届きました。ホームから答えると、当日の時間を有効に使えます。')) { n++; await createSurvey(db, u.id, 'pre', SURVEY_TPL.pre.title, SURVEY_TPL.pre.q, u.next_session_at) }
   const post = await all<any>(db, "SELECT u.id,u.next_session_at FROM users u WHERE u.role='client' AND u.next_session_at<=? AND u.next_session_at>?", localPlus(now, -60), localPlus(now, -48 * 60))
   for (const u of post) if (await note(db, env, u.id, `post:${u.next_session_at}`, '【アンケート】今日のセッションのふり返りアンケート（約1分）が届きました。ホームから答えてください。')) { n++; await createSurvey(db, u.id, 'post', SURVEY_TPL.post.title, SURVEY_TPL.post.q, u.next_session_at) }
+  // 次の行動を決める質問：これからの予定が1件もない人に、週に1回、チャットで選択肢つきで聞く
+  const upc = await all<any>(db, "SELECT u.id FROM users u WHERE u.role='client' AND u.onboarded=1 AND u.plan!='solo' AND u.contract_status IS NOT 'paused' AND EXISTS (SELECT 1 FROM nodes n WHERE n.user_id=u.id) AND NOT EXISTS (SELECT 1 FROM actions a WHERE a.user_id=u.id AND a.status IN ('planned','returned','submitted') AND a.scheduled_at>?) AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.user_id=u.id AND m.kind='ask' AND m.answered=0 AND m.created_at>?)", now, new Date(Date.now() - 3 * 86400_000).toISOString())
+  for (const u of upc) n += await askNext(db, env, u.id, `nq:${weekStartOf(today)}`)
   // 行動：30分前
   const acts = await all<any>(db, "SELECT a.id,a.user_id,a.title,a.scheduled_at FROM actions a JOIN users u ON u.id=a.user_id WHERE a.status IN ('planned','returned') AND a.scheduled_at>? AND a.scheduled_at<=? AND u.role='client'", now, localPlus(now, 35))
   for (const a of acts) n += await note(db, env, a.user_id, `act:${a.id}:${a.scheduled_at}`, `【通知】${a.scheduled_at.slice(11, 16)} から「${a.title}」の予定です（約30分後）。`)
@@ -342,7 +377,7 @@ export async function runReminders(db: any, env?: any) {
 }
 // コーチのコメントが届いたとき
 export async function notifyComment(db: any, env: any, uid: number, title: string, decision: string) {
-  if (env) { try { await pushTo(env, uid) } catch { /* 無視 */ } }
+  if (env) { try { await pushTo(env, uid, { title: decision === 'approved' ? '行動が承認されました' : '行動が差し戻されました', body: `「${title.length > 30 ? title.slice(0, 30) + '…' : title}」にコーチから連絡が届きました。`, url: '/', tag: 'review' }) } catch { /* 無視 */ } }
   await run(db, "INSERT INTO messages (user_id,sender_role,body,auto,is_read) VALUES (?,'coach',?,1,0)", uid, `【通知】「${title.length > 30 ? title.slice(0, 30) + '…' : title}」にコーチから${decision === 'approved' ? '承認' : '差し戻し'}の連絡が届きました。ホームで確認できます。`)
 }
 

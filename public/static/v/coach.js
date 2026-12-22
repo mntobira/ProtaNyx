@@ -33,6 +33,25 @@
         <main class="page c-page view" id="view" tabindex="-1">${inner}</main></div>
       <div class="dock"><nav aria-label="管理メニュー">${MAIN.map(n => link(n))}<a class="dk${subOn || on === 'more' ? ' on' : ''}" href="#/more">${raw(Q.ic.doc)}<span>その他</span>${(badge('pay') + badge('apps')) ? h`<i class="dot"></i>` : ''}</a></nav></div></div>`;
   };
+  /* 相談の未読の印だけを、画面を作り直さずに更新する */
+  C.badgeSync = () => {
+    const n = badge('chat');
+    $$('a.dk[href="#/chat"]').forEach(a => {
+      const side = !!a.closest('.side'), cls = side ? 'badge' : 'dot'; let el = a.querySelector('.' + cls);
+      if (n && !el) { el = document.createElement(side ? 'span' : 'i'); el.className = cls; a.appendChild(el); }
+      if (el) { if (!n) el.remove(); else if (side) el.textContent = n; }
+    });
+  };
+  /* どの画面にいても、新しい相談が届いたら印と一言でお知らせする（見えている間だけ・20秒ごと） */
+  let lastUnread = null;
+  setInterval(() => {
+    if (document.hidden || !C.D) return;
+    Q.get('/k/unread').then(j => {
+      if (!j.ok) return; const b = (C.D.badges = C.D.badges || {}), was = b.unread || 0; b.unread = j.unread; C.badgeSync();
+      if (lastUnread !== null && j.unread > was && !(C.view === 'chat' && C.arg)) Q.toast('新しい相談が届きました');
+      lastUnread = j.unread;
+    });
+  }, 20000);
   C.load = () => Q.get('/k/home').then(j => { if (j.ok) C.D = j; return j; });
   C.reload = () => C.load().then(() => C.render(true));
   C.render = keep => {
@@ -41,7 +60,7 @@
   };
   document.addEventListener('click', e => { const el = e.target.closest('[data-do]'); if (!el || el.tagName === 'SELECT') return; const f = C.acts[el.dataset.do]; if (f) { e.preventDefault(); f(el, e); } });
   C.acts.reloadPage = () => location.reload();
-  C.acts.logout = () => Q.post('/auth/logout').then(() => { location.href = '/'; });
+  C.acts.logout = () => Q.push.leave('coach').then(() => Q.post('/auth/logout')).then(() => { location.href = '/'; });
   C.acts.copy = el => { (navigator.clipboard ? navigator.clipboard.writeText(el.dataset.t) : Promise.reject()).then(() => Q.toast('コピーしました'), () => Q.toast('コピーできませんでした', 'error')); };
   C.acts.copyEl = el => { const t = ($(el.dataset.src) || {}).textContent || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => Q.toast('コピーしました'), () => Q.toast('コピーできませんでした', 'error')); };
   C.acts.showImg = el => {
@@ -143,11 +162,11 @@
   const linkify = t => raw(Q.esc(t).replace(/https?:\/\/[^\s<]+/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>'));
   const dayOf = iso => { const d = new Date(utcS(iso)); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; };
   const hmOf = iso => { const d = new Date(utcS(iso)); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-  const cBubble = m => h`<div class="msg ${m.sender_role === 'coach' ? 'me' : 'them'}${m.auto ? ' auto' : ''}${m.pending ? ' pend' : ''}">${linkify(m.body)}<small>${m.auto ? '自動送信・' : ''}${m.pending ? '送信中' : hmOf(m.created_at)}${m.sender_role === 'coach' && m.is_read ? '・既読' : ''}</small></div>`;
+  const cBubble = m => h`<div class="msg ${m.sender_role === 'coach' ? 'me' : 'them'}${m.auto ? ' auto' : ''}${m.pending ? ' pend' : ''}${m.failed ? ' fail' : ''}">${linkify(m.body)}<small>${m.auto ? '自動送信・' : ''}${m.failed ? '送れませんでした' : m.pending ? '送信中' : hmOf(m.created_at)}${m.sender_role === 'coach' && m.is_read && !m.pending && !m.failed ? '・既読' : ''}${m.failed ? h` <button type="button" class="link" data-retry="${m.cid}">もう一度送る</button>` : ''}</small></div>`;
   const cBubbles = msgs => { let last = ''; const out = []; msgs.forEach(m => { const d = dayOf(m.created_at); if (d !== last) { last = d; out.push(h`<p class="day"><span>${d}</span></p>`); } out.push(cBubble(m)); }); return out; };
-  let inboxTimer = 0, convoTimer = 0;
+  let inboxTimer = 0, convoStop = null;
   C.views.chat = id => {
-    clearInterval(inboxTimer); clearInterval(convoTimer);
+    clearInterval(inboxTimer); if (convoStop) { convoStop(); convoStop = null; }
     if (id) return convo(+id);
     Q.mount(root, C.shell('chat', h`${C.head('CHAT', '相談', 'クライアントごとの会話です。未読が上に並びます。新しいメッセージは自動で届きます。')}<div id="ib-box">${C.skel('ib-sk')}</div>`));
     let sig = '';
@@ -163,39 +182,71 @@
   };
   const convo = id => {
     Q.mount(root, C.shell('chat', h`<a class="link-btn" href="#/chat">${raw(Q.ic.back)} 相談一覧</a><div style="margin-top:14px">${C.skel('cv-sk')}</div>`));
-    let msgs = [], sig = '', sending = false, built = false;
+    let msgs = [], sig = '', seen = 0, fails = 0, busy = false, timer = 0, ta = null, fit = () => {};
+    const num = arr => arr.reduce((a, m) => (typeof m.id === 'number' ? Math.max(a, m.id) : a), 0);
     const near = () => innerHeight + scrollY > document.body.scrollHeight - 160;
     const paint = force => {
       const list = $('#cv-list'); if (!list) return;
-      const s = msgs.map(m => m.id + ':' + (m.is_read ? 1 : 0)).join(','); if (!force && s === sig) return; sig = s; const stick = force || near();
+      const s = msgs.map(m => m.id + ':' + (m.is_read ? 1 : 0) + (m.pending ? 'p' : '') + (m.failed ? 'f' : '')).join(','); if (!force && s === sig) return; sig = s; const stick = force || near();
       Q.mount(list, msgs.length ? cBubbles(msgs) : h`<p class="mute chat-none">まだ会話はありません。最初の声かけを送ってみましょう。</p>`);
       if (stick) scrollTo(0, document.body.scrollHeight);
     };
+    const unsettled = () => msgs.filter(m => m.pending || m.failed), settled = () => msgs.filter(m => !m.pending && !m.failed);
+    const setAll = arr => { msgs = arr.concat(unsettled().filter(u => !arr.some(m => m.cid && m.cid === u.cid))); seen = Math.max(seen, num(arr)); };
+    const merge = arr => {
+      const base = settled();
+      arr.forEach(m => { const t = unsettled().find(x => m.cid && x.cid === m.cid); if (t) msgs = msgs.filter(x => x !== t); const i = base.findIndex(x => x.id === m.id); if (i >= 0) Object.assign(base[i], m); else base.push(m); seen = Math.max(seen, m.id); });
+      base.sort((a, b) => a.id - b.id); msgs = base.concat(unsettled());
+    };
+    const newCid = () => 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const sendOne = tmp => {
+      tmp.pending = true; tmp.failed = false; paint(true);
+      return Q.post('/k/clients/' + id + '/chat', { body: tmp.body, cid: tmp.cid }).then(r => {
+        if (r.ok) { tmp.pending = false; tmp.id = r.id; tmp.is_read = 0; paint(true); return; }
+        if (r.error === 'network' || !r.status || r.status >= 500) { tmp.pending = false; tmp.failed = true; paint(true); return; }
+        msgs = msgs.filter(x => x !== tmp); paint(true); if (ta && !ta.value) { ta.value = tmp.body; fit(); } $('#cc-err').textContent = Q.errMsg(r);
+      });
+    };
+    const net = ok => { const n = $('#cv-net'); if (n) n.hidden = ok; };
     const build = j => {
       const box = $('#cv-sk'); if (!box) return;
       if (!j.ok) return Q.mount(box, C.empty('lock', '見つかりません。'));
-      built = true;
       Q.mount(box, h`<div class="ph" style="margin-top:0"><div><p class="eyebrow">${PL[j.plan]}</p><h1 class="h1">${j.name}</h1></div><a class="btn sm" href="#/client/${id}">カルテ</a></div>
         <section class="card"><div class="chat" id="cv-list" aria-live="polite"></div></section>
         ${j.nudge ? h`<div class="ai-box" style="margin:12px 0"><b>声かけ案：</b>${j.nudge} <button class="btn sm ghost" data-do="useNudge" data-t="${j.nudge}">入力欄に入れる</button></div>` : ''}
-        <form class="composer" id="cc-f"><textarea name="b" rows="2" maxlength="800" placeholder="返信を書く（Ctrl＋Enterで送信）" aria-label="返信"></textarea><button class="btn pri sm" type="submit">送る</button></form><p class="err" id="cc-err" role="alert"></p>`);
-      const f = $('#cc-f'), ta = f.elements.b;
+        <form class="composer" id="cc-f"><textarea name="b" rows="2" maxlength="800" placeholder="返信を書く（Ctrl＋Enterで送信）" aria-label="返信"></textarea><button class="btn pri sm" type="submit">送る</button></form><p class="err" id="cc-err" role="alert"></p><p class="mute net" id="cv-net" role="status" hidden>つながっていません。つながると、自動で続けます。</p>`);
+      const f = $('#cc-f'); ta = f.elements.b; fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
+      ta.addEventListener('input', fit);
       ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); } });
       f.addEventListener('submit', e => {
-        e.preventDefault(); const v = ta.value.trim(); if (!v || sending) return; sending = true; $('#cc-err').textContent = '';
-        const tmp = { id: 'tmp', sender_role: 'coach', body: v, created_at: new Date().toISOString(), pending: true };
-        msgs = msgs.concat(tmp); paint(true); ta.value = '';
-        Q.post('/k/clients/' + id + '/chat', { body: v }).then(r => {
-          if (!r.ok) { sending = false; msgs = msgs.filter(m => m !== tmp); paint(true); ta.value = v; return ($('#cc-err').textContent = Q.errMsg(r)); }
-          Q.get('/k/clients/' + id + '/messages').then(k => { sending = false; if (k.ok) { msgs = k.messages; paint(true); } });
-        });
+        e.preventDefault(); const v = ta.value.trim(); if (!v) return; $('#cc-err').textContent = '';
+        const tmp = { id: 'tmp' + Date.now() + Math.random().toString(36).slice(2, 5), cid: newCid(), sender_role: 'coach', body: v, created_at: new Date().toISOString(), is_read: 0, pending: true };
+        msgs = msgs.concat(tmp); ta.value = ''; fit(); sendOne(tmp);
       });
+      $('#cv-list').addEventListener('click', e => { const b = e.target.closest('[data-retry]'); if (!b) return; const t = msgs.find(x => x.cid === b.dataset.retry && x.failed); if (t) sendOne(t); });
     };
-    const fetchMsgs = first => Q.get('/k/clients/' + id + '/messages').then(j => {
-      if (first) build(j); if (!j.ok || sending || !$('#cv-list')) return; msgs = j.messages; paint(first);
+    const first = () => Q.get('/k/clients/' + id + '/messages').then(j => {
+      build(j); if (!j.ok || !$('#cv-list')) return; setAll(j.messages); paint(true); C.load().then(() => C.badgeSync && C.badgeSync());
+      timer = setTimeout(loop, 3000);
     });
-    fetchMsgs(true).then(() => C.load());
-    convoTimer = setInterval(() => { if (!$('#cv-list')) return clearInterval(convoTimer); if (!document.hidden) fetchMsgs(false); }, 5000);
+    /* 新着だけを軽く取る。見えている間は3秒ごと。つながらないときは間隔を延ばし、つながったら自動で戻る */
+    const poll = () => {
+      if (busy || document.hidden || !$('#cv-list')) return Promise.resolve();
+      busy = true;
+      return Q.get('/k/clients/' + id + '/poll?after=' + seen).then(k => {
+        busy = false; if (!$('#cv-list')) return;
+        if (!k.ok) { if (k.status === 401) return; if (++fails >= 2) net(false); return; }
+        fails = 0; net(true); merge(k.messages);
+        msgs.forEach(m => { if (m.sender_role === 'coach' && typeof m.id === 'number' && m.id <= (k.readUpTo || 0)) m.is_read = 1; });
+        paint(false); msgs.filter(m => m.failed).forEach(sendOne);
+        if (k.messages.some(m => m.sender_role === 'client')) C.load().then(() => C.badgeSync && C.badgeSync());
+      }).catch(() => { busy = false; });
+    };
+    const loop = () => { clearTimeout(timer); if (!$('#cv-list')) return stop(); poll().then(() => { timer = setTimeout(loop, Math.min(20000, 3000 * (1 + fails))); }); };
+    const wake = () => { if (!$('#cv-list')) return stop(); if (!document.hidden) { clearTimeout(timer); loop(); } };
+    function stop() { clearTimeout(timer); document.removeEventListener('visibilitychange', wake); removeEventListener('online', wake); }
+    convoStop = stop; document.addEventListener('visibilitychange', wake); addEventListener('online', wake);
+    first();
   };
   C.acts.useNudge = el => { const t = $('#cc-f textarea'); if (t) { t.value = el.dataset.t; t.focus(); } };
 
@@ -211,7 +262,9 @@
   /* ===== その他 ===== */
   C.views.more = () => {
     Q.mount(root, C.shell('more', h`${C.head('MENU', 'その他')}<div class="more-list">${SUB.map(n => h`<a class="card lrow" href="#/${n[0]}"><span class="row" style="gap:14px">${raw(Q.ic[n[2]])}<b>${n[1]}</b></span>${badge(n[0]) ? h`<span class="badge">${badge(n[0])}</span>` : raw(Q.ic.arrow)}</a>`)}</div>
+      <section class="card set" style="margin-top:16px"><div class="set-r" id="push-row"></div></section>
       <p class="mute" style="margin-top:22px">${C.D.me.name} コーチ　<button class="link" data-do="logout">ログアウト</button></p>`));
+    Q.push.draw('coach', $('#push-row'));
   };
 
   /* ===== 日程 ===== */
@@ -334,7 +387,22 @@
   C.views.status = () => {
     const n = k => FEATS.filter(f => f[1] === k).length;
     Q.mount(root, C.shell('status', h`${C.head('', '機能の実装状況', '実装済み ' + n('実装済み') + '件、一部 ' + n('一部') + '件、未 ' + n('未') + '件')}
+      <section class="card" id="sys-box" aria-live="polite"><p class="eyebrow">公開の設定</p><p class="mute">確認しています…</p></section>
       <div class="card" style="overflow-x:auto"><table class="tb st"><thead><tr><th>機能</th><th>状況</th><th>内容</th></tr></thead><tbody>${FEATS.map(f => h`<tr><td>${f[0]}</td><td><span class="tag ${f[1] === '実装済み' ? 'sun' : 'coral'}">${f[1]}</span></td><td>${f[2]}</td></tr>`)}</tbody></table></div>`));
+    Q.get('/k/system').then(j => {
+      const box = $('#sys-box'); if (!box) return; if (!j.ok) return Q.mount(box, h`<p class="eyebrow">公開の設定</p><p class="mute">確認できませんでした。</p>`);
+      const row = (t, ok, okT, ngT, warn) => h`<li class="sys-r"><span class="tag ${ok ? 'sun' : warn ? '' : 'coral'}">${ok ? 'OK' : warn ? '任意' : '未設定'}</span><span><b>${t}</b><br><small class="mute">${ok ? okT : ngT}</small></span></li>`;
+      Q.mount(box, h`<p class="eyebrow">公開の設定</p><h2 class="h2" style="margin:2px 0 8px">Googleログインと通知の状態</h2>
+        <ul class="sys">${[
+          row('Googleログイン', j.google, 'お客様のログイン画面に「Googleでログイン」が出ています。', 'FIREBASE_API_KEY / AUTH_DOMAIN / PROJECT_ID を入れて再デプロイしてください。'),
+          row('コーチのGoogleメール', !!j.coachEmail && j.coachEmailMatch, j.coachEmail + ' で入っています。Googleに紐づいています。', j.coachEmail ? 'COACH_GOOGLE_EMAIL（' + j.coachEmail + '）と、いまのログインが一致していません。' : 'COACH_GOOGLE_EMAIL を入れると、コーチはそのGoogleアカウントだけになります。'),
+          row('体験用アカウント', !j.demo, 'ログイン画面に出ていません（DEMO_MODE=0）。', 'ログイン画面に出ています。公開では DEMO_MODE=0 にします。'),
+          row('公開URL（PUBLIC_URL）', j.publicUrl, '入っています。カレンダー購読などで使われます。', '入っていません。カレンダー購読のURLが正しくならない場合があります。', true),
+          row('スマホ通知', j.push, '鍵が入っています。', 'VAPID の鍵を入れると有効になります（手順書 第2部）。', true),
+          row('定期実行（CRON_SECRET）', j.cron, '入っています。', '入っていません。時間どおりの通知は、誰かがアプリを開いたときに作られます。', true),
+          row('AIコメント案', j.ai, '使えます。', 'GEMINI_API_KEY が未設定です。', true),
+        ]}</ul>`);
+    });
   };
 
   C.views.league = () => {
@@ -391,6 +459,6 @@
   /* 起動 */
   Q.get('/me').then(m => {
     if (!m.ok || m.user.role !== 'coach') { location.href = '/'; return; }
-    C.load().then(j => { if (!j.ok) { Q.mount(root, h`<div class="page">${C.empty('lock', '読み込めませんでした。')}</div>`); return; } C.render(); });
+    C.load().then(j => { if (!j.ok) { Q.mount(root, h`<div class="page">${C.empty('lock', '読み込めませんでした。')}</div>`); return; } C.render(); if (Q.push) Q.push.sync('coach'); });
   });
 })();

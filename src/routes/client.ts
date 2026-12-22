@@ -10,12 +10,13 @@ import { monthApproved, nodesWithStars, streakOf } from '../lib/stats'
 import { buildIcs } from '../lib/ics'
 import { cleanBranches, ownsNode, saveTree } from '../lib/tree'
 import { hashPassword, verifyPassword } from '../lib/crypto'
-import { publicUser } from './auth'
+import { firebaseCfg, publicUser } from './auth'
 import { composeLog } from '../lib/journal'
-import { answerSurvey, leagueOf, pendingSurveys, runReminders } from '../lib/tools'
+import { answerSurvey, askWhens, leagueOf, pendingSurveys, runReminders } from '../lib/tools'
 const MIN_PEERS = 5
 import { TASTE, cleanTaste, tasteOf } from '../lib/taste'
 import { pushReady, pushTo } from '../lib/push'
+import { mountPush } from '../lib/pushroutes'
 import { addItem, hierarchyOf, removeItem, saveVision, seedFromOnboarding, updateItem } from '../lib/hierarchy'
 import { makeDraft } from '../lib/drafts'
 
@@ -23,7 +24,7 @@ export const client = new Hono<Env>()
 client.use('*', requireRole('client'))
 client.use('*', async (c, next) => {
   const u = c.get('user')
-  if (!PLANS[u.plan].app && !c.req.path.endsWith('/home') && !/\/chat(\/unread)?$/.test(c.req.path)) return c.json({ ok: false, error: 'plan_no_app' }, 403)
+  if (!PLANS[u.plan].app && !c.req.path.endsWith('/home') && !/\/(chat(\/(unread|poll))?|push\/[a-z]+)$/.test(c.req.path)) return c.json({ ok: false, error: 'plan_no_app' }, 403)
   await next()
 })
 
@@ -66,7 +67,7 @@ client.get('/home', async c => {
     ok: true, ...base, goal: u.goal, nodes, today, now: nowLocal(), dow: dow(today), weekStart: cur, weekEnd: addDays(cur, 6), nextWeek: next,
     actions: acts, weekDone: week.filter(a => a.status === 'approved').length, weekTotal: week.length, stars,
     month: { approved: mApproved, target: 4, label: monthOf(today) }, streak, noteDone: !!note?.submitted_at, lastReview: reviewed,
-    session: { at: u.next_session_at, meet: u.meet_url, note: u.session_note }, chat, nextWeekCount: nextWeekCount?.c || 0, survey: await pendingSurvey(db, u.id), surveys: await pendingSurveys(db, u.id), league: u.league === 1, share: u.share_goal === 1, shareAsked: u.share_asked === 1, goalDue: u.goal_due || null, taste: tasteOf(u.profile).answered, pushReady: pushReady(c.env),
+    session: { at: u.next_session_at, meet: u.meet_url, note: u.session_note }, chat, nextWeekCount: nextWeekCount?.c || 0, survey: await pendingSurvey(db, u.id), surveys: await pendingSurveys(db, u.id), league: u.league === 1, share: u.share_goal === 1, shareAsked: u.share_asked === 1, goalDue: u.goal_due || null, taste: tasteOf(u.profile).answered, pushReady: pushReady(c.env), googleOn: !!firebaseCfg(c.env),
   })
 })
 
@@ -123,14 +124,7 @@ client.post('/calendar/link', async c => {
   const l = calUrl(c, t)
   return c.json({ ok: true, ...l, google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(l.webcal)}` })
 })
-client.post('/push/subscribe', async c => {
-  const u = c.get('user'), b = await body(c)
-  const ep = str(b.endpoint, 600), k = str(b.keys?.p256dh, 200), a = str(b.keys?.auth, 100)
-  if (!/^https:\/\//.test(ep) || !k || !a) return c.json({ ok: false, error: 'invalid' }, 422)
-  await run(c.env.DB, 'INSERT INTO push_subs (user_id,endpoint,p256dh,auth) VALUES (?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id', u.id, ep, k, a)
-  return c.json({ ok: true })
-})
-client.get('/push/key', c => c.json({ ok: true, ready: pushReady(c.env), key: c.env.VAPID_PUBLIC || null }))
+mountPush(client, 'client')
 
 // ---------- ツリー ----------
 client.post('/tree/suggest', async c => {
@@ -230,6 +224,8 @@ client.post('/actions/:id/submit', async c => {
   // AI下書きの作成（承認はコーチ。失敗しても提出は成功。下書きなしとして記録する）
   const job = makeDraft(c.env, id).catch(() => null)
   try { c.executionCtx.waitUntil(job) } catch { await job }
+  const to = u.coach_id || (await one<{ id: number }>(db, "SELECT id FROM users WHERE role='coach' ORDER BY id LIMIT 1"))?.id
+  if (to) { try { await pushTo(c.env, to, { title: `${u.name}さんが行動を提出`, body: `「${a.title}」の確認をお願いします。`, url: '/coach#/queue', tag: 'sub' }) } catch { /* 通知失敗は無視 */ } }
   return c.json({ ok: true, status: 'submitted' })
 })
 client.get('/submissions/:id/image', async c => {
@@ -346,18 +342,56 @@ client.get('/chat/unread', async c => c.json({ ok: true, info: await chatInfo(c.
 client.get('/chat', async c => {
   const u = c.get('user'), db = c.env.DB, info = await chatInfo(db, u)
   if (PLANS[u.plan].app) await runReminders(db, c.env)
-  const msgs = await all(db, 'SELECT id, sender_role, body, auto, is_read, created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', u.id)
+  const rows = await all<any>(db, 'SELECT id, sender_role, body, auto, is_read, created_at, kind, choices, answered, answer, cid FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', u.id)
+  const msgs = rows.map(m => { const { choices, ...r } = m; if (r.kind === 'ask' && !r.answered) { try { return { ...r, choices: JSON.parse(choices || '[]').map((x: any) => ({ t: x.t, m: x.m, p: x.p })) } } catch { /* 壊れた選択肢は出さない */ } } return r })
   await run(db, "UPDATE messages SET is_read=1 WHERE user_id=? AND sender_role='coach' AND is_read=0", u.id)
   const coach = await one<{ name: string }>(db, "SELECT name FROM users WHERE role='coach' AND (id=? OR ? IS NULL) ORDER BY id LIMIT 1", u.coach_id, u.coach_id)
-  return c.json({ ok: true, messages: msgs.reverse(), info: { ...info, unread: 0 }, coach: coach?.name || '' })
+  return c.json({ ok: true, messages: msgs.reverse(), info: { ...info, unread: 0 }, coach: coach?.name || '', whens: askWhens().map(w => ({ k: w.k, label: w.label })) })
+})
+// 「次の行動を決める質問」への答え。選んだ行動を、選んだ時刻で予定に入れる（本人の端末から勝手な文言・日時は送れない）
+client.post('/chat/:id/pick', async c => {
+  const u = c.get('user'), db = c.env.DB, id = Number(c.req.param('id')), b = await body(c)
+  const m = await one<any>(db, "SELECT * FROM messages WHERE id=? AND user_id=? AND kind='ask' AND sender_role='coach'", id, u.id)
+  if (!m) return c.json({ ok: false, error: 'not_found' }, 404)
+  if (m.answered) return c.json({ ok: false, error: 'done' }, 409)
+  const to = u.coach_id || (await one<{ id: number }>(db, "SELECT id FROM users WHERE role='coach' ORDER BY id LIMIT 1"))?.id
+  if (b.rest === true) {
+    if (!(await run(db, 'UPDATE messages SET answered=1, answer=? WHERE id=? AND answered=0', 'rest', id)).meta.changes) return c.json({ ok: false, error: 'done' }, 409)
+    await run(db, "INSERT INTO messages (user_id,sender_role,body,is_read) VALUES (?,'client',?,0)", u.id, '今週は少し休みます。また声をかけてください。')
+    if (to) { try { await pushTo(c.env, to, { title: `${u.name}さんから返事`, body: '今週は少し休みます。', url: `/coach#/chat/${u.id}`, tag: `chat${u.id}` }) } catch { /* 無視 */ } }
+    return c.json({ ok: true, rest: true })
+  }
+  let ch: any[] = []; try { ch = JSON.parse(m.choices || '[]') } catch { /* 空 */ }
+  const pick = ch[Number(b.i)], w = askWhens().find(x => x.k === b.when)
+  if (!pick || !w) return c.json({ ok: false, error: 'invalid' }, 422)
+  const node = pick.node && (await ownsNode(db, u.id, pick.node)) ? pick.node : null
+  const week = weekStartOf(w.at.slice(0, 10))
+  if (((await one<{ c: number }>(db, 'SELECT COUNT(*) c FROM actions WHERE user_id=? AND week_start=?', u.id, week))?.c || 0) >= 7) return c.json({ ok: false, error: 'too_many' }, 422)
+  // 先に「回答済み」にして、二重タップで二重に作られないようにする
+  if (!(await run(db, 'UPDATE messages SET answered=1, answer=? WHERE id=? AND answered=0', String(pick.t).slice(0, 80), id)).meta.changes) return c.json({ ok: false, error: 'done' }, 409)
+  const r = await run(db, 'INSERT INTO actions (user_id,node_id,week_start,title,minutes,place,scheduled_at) VALUES (?,?,?,?,?,?,?)', u.id, node, week, String(pick.t).slice(0, 80), Number(pick.m) || 15, String(pick.p || '自宅').slice(0, 40), w.at)
+  await run(db, "INSERT INTO messages (user_id,sender_role,body,is_read) VALUES (?,'client',?,0)", u.id, `「${pick.t}」を ${w.label} にやります。`)
+  if (to) { try { await pushTo(c.env, to, { title: `${u.name}さんが予定を決めました`, body: `「${pick.t}」を ${w.label} にやります。`, url: `/coach#/chat/${u.id}`, tag: `chat${u.id}` }) } catch { /* 無視 */ } }
+  return c.json({ ok: true, id: r.meta.last_row_id, at: w.at, title: pick.t })
+})
+// 画面を開いている間の「新着だけ」の取得。新しいメッセージ、自分の送信が既読になった位置、未読数だけを返す（軽い）
+client.get('/chat/poll', async c => {
+  const u = c.get('user'), db = c.env.DB, after = Math.max(0, Math.floor(Number(c.req.query('after'))) || 0)
+  const rows = await all<any>(db, 'SELECT id, sender_role, body, auto, is_read, created_at, kind, choices, answered, answer, cid FROM messages WHERE user_id=? AND id>? ORDER BY id LIMIT 100', u.id, after)
+  const msgs = rows.map(m => { const { choices, ...r } = m; if (r.kind === 'ask' && !r.answered) { try { return { ...r, choices: JSON.parse(choices || '[]').map((x: any) => ({ t: x.t, m: x.m, p: x.p })) } } catch { /* 壊れた選択肢は出さない */ } } return r })
+  const readUpTo = (await one<{ m: number | null }>(db, "SELECT MAX(id) m FROM messages WHERE user_id=? AND sender_role='client' AND is_read=1", u.id))?.m || 0
+  if (msgs.some(m => m.sender_role === 'coach')) await run(db, "UPDATE messages SET is_read=1 WHERE user_id=? AND sender_role='coach' AND is_read=0", u.id)
+  return c.json({ ok: true, messages: msgs, readUpTo })
 })
 client.post('/chat', async c => {
-  const u = c.get('user'), db = c.env.DB, b = await body(c), text = str(b.body, 800)
+  const u = c.get('user'), db = c.env.DB, b = await body(c), text = str(b.body, 800), cid = /^[A-Za-z0-9_-]{8,40}$/.test(String(b.cid || '')) ? String(b.cid) : null
   if (!text) return c.json({ ok: false, error: 'empty' }, 422)
+  // 同じ送信IDがすでに入っていれば、再送とみなして、同じ結果を返す（二重に入れない・二重に通知しない）
+  if (cid) { const dup = await one<{ id: number }>(db, 'SELECT id FROM messages WHERE user_id=? AND cid=?', u.id, cid); if (dup) return c.json({ ok: true, id: dup.id, dup: true }) }
   if (!(await limit(db, `chat:${u.id}`, 60, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
-  const r = await run(db, "INSERT INTO messages (user_id,sender_role,body) VALUES (?,'client',?)", u.id, text)
+  const r = await run(db, "INSERT INTO messages (user_id,sender_role,body,cid) VALUES (?,'client',?,?)", u.id, text, cid)
   const to = u.coach_id || (await one<{ id: number }>(db, "SELECT id FROM users WHERE role='coach' ORDER BY id LIMIT 1"))?.id
-  if (to) { try { await pushTo(c.env, to) } catch { /* 通知失敗は無視 */ } }
+  if (to) { try { await pushTo(c.env, to, { title: `${u.name}さんからメッセージ`, body: text, url: `/coach#/chat/${u.id}`, tag: `chat${u.id}` }) } catch { /* 通知失敗は無視 */ } }
   return c.json({ ok: true, id: r.meta.last_row_id })
 })
 

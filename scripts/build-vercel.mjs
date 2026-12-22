@@ -50,8 +50,14 @@ writeFileSync(join(fn, '.vc-config.json'), JSON.stringify({
 }, null, 2))
 if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), join(out, 'static'), { recursive: true })
 await import('node:child_process').then(({ execFileSync }) => execFileSync('node', [join(root, 'scripts/minify.mjs'), join(out, 'static/static/v')], { stdio: 'inherit' }))
+// 定期実行（任意）。ビルド時の環境変数 PUSH_SCHEDULE（cron式）を入れたときだけ、/api/cron/tick を呼ぶ設定を足す。
+//   Hobby：Schedules（ベータ）で15分おきまで（例 */15 * * * *）。Pro：1分おきまで。未指定なら何も足さない（いまの公開を壊さない）。
+//   呼び出しには、環境変数 CRON_SECRET が Authorization: Bearer で自動的に付く。
+const sched = String(process.env.PUSH_SCHEDULE || '').trim()
+if (sched && !/^[0-9*\/,-]+( [0-9*\/,-]+){4}$/.test(sched)) { console.error('PUSH_SCHEDULE の形が正しくありません（例: */15 * * * *）'); process.exit(1) }
 writeFileSync(join(out, 'config.json'), JSON.stringify({
   version: 3,
+  ...(sched ? { schedules: { 'protanyx-tick': { schedule: sched, path: '/api/cron/tick', requestMethod: 'GET' } } } : {}),
   routes: [
     { src: '/static/(.*)', headers: { 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=0, must-revalidate' }, continue: true },
     { src: '/static/v/fonts/(.*)', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },

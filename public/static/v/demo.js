@@ -128,11 +128,13 @@
         a.scheduled_at = at; a.resched = (a.resched || 0) + 1; save(); return ok({ scheduled_at: at });
       }
     }
+    const reply = () => { const last = s.msgs[s.msgs.length - 1]; if (last && last.sender_role === 'client' && Date.now() - new Date(last.created_at).getTime() > 3500 && !last.replied) { last.replied = 1; s.msgs.push({ id: ++s.nid, sender_role: 'coach', body: '（体験用の自動返信）メッセージを受け取りました。本番では谷コーチが内容を確認して、あなたの言葉で返信します。', is_read: 0, created_at: new Date().toISOString() }); save(); } };
+    if (p === '/c/chat/unread') return ok({ info: { mode: 'unlimited', limit: 0, used: s.used, left: null, unread: 0 } });
+    if (p.indexOf('/c/chat/poll') === 0) { reply(); const af = +((p.split('after=')[1]) || 0); s.msgs.forEach(x => { if (x.sender_role === 'coach') x.is_read = 1; }); return ok({ messages: s.msgs.filter(x => x.id > af), readUpTo: s.nid }); }
     if (p === '/c/chat') {
-      if (m === 'POST') { s.used++; const t = new Date().toISOString(); s.msgs.push({ id: ++s.nid, sender_role: 'client', body: b.body, is_read: 1, created_at: t }); save(); return ok({ id: s.nid }); }
+      if (m === 'POST') { s.used++; const t = new Date().toISOString(); s.msgs.push({ id: ++s.nid, sender_role: 'client', body: b.body, cid: b.cid, is_read: 1, created_at: t }); save(); return ok({ id: s.nid }); }
       s.msgs.forEach(x => { if (x.sender_role === 'coach') x.is_read = 1; });
-      const last = s.msgs[s.msgs.length - 1];
-      if (last && last.sender_role === 'client' && Date.now() - new Date(last.created_at).getTime() > 3500 && !last.replied) { last.replied = 1; s.msgs.push({ id: ++s.nid, sender_role: 'coach', body: '（体験用の自動返信）メッセージを受け取りました。本番では谷コーチが内容を確認して、あなたの言葉で返信します。', is_read: 0, created_at: new Date().toISOString() }); save(); }
+      reply();
       return ok({ messages: s.msgs, info: { mode: 'unlimited', limit: 0, used: s.used, left: null, unread: 0 }, coach: '谷 涼介' });
     }
     if (p === '/c/notes') return ok({ notes: Object.keys(s.notes).map(w => Object.assign({ week_start: w }, s.notes[w])).filter(n => n.submitted_at) });
@@ -148,7 +150,7 @@
     if (p === '/c/log') return ok({ items: s.acts.filter(a => a.status !== 'planned').sort((a, b) => (b.subAt || 0) - (a.subAt || 0)).map(a => ({ kind: 'action', ts: a.done_at || new Date(a.subAt).toISOString(), title: a.title, body: a.sub_text || '', url: a.sub_url || null, img: null, node: nodeTitle(a.node_id), decision: a.review_decision || null, comment: a.review_comment || null, auto: 0, minutes: a.minutes })), count: (() => { const l = s.acts.filter(a => a.status !== 'planned'); return { submissions: l.length, sessions: 0, feedback: l.filter(a => a.review_comment).length }; })() });
     if (p === '/c/slots') { const t = today(), sl = []; [2, 3, 4, 5].forEach((d, i) => ['10:00', '19:00'].forEach((h2, k) => sl.push({ id: i * 2 + k + 1, start_at: addD(t, d) + 'T' + h2, minutes: 50 }))); return ok({ slots: sl, current: s.session }); }
     if ((r = p.match(/^\/c\/slots\/(\d+)\/book$/))) { const i = +r[1] - 1, at = addD(today(), [2, 3, 4, 5][i >> 1]) + 'T' + (i % 2 ? '19:00' : '10:00'); s.session = at; save(); return ok({ at }); }
-    if (p === '/c/push/key') return ok({ ready: false });
+    if (p === '/c/push/key' || p === '/c/push/status') return ok({ ready: false, key: null, devices: 0 });
     if (/^\/c\/report\//.test(p)) return ok({ data: { stats: { total: 0 }, few: true, words: [] }, coach_comment: null });
     if (m === 'PUT' && p === '/c/share') return ok();
     return ng('demo');
@@ -168,13 +170,17 @@
     return loadFx().then(F => {
       let r;
       if (m === 'GET' && F[p]) return ok(clone(F[p]));
+      if (p === '/k/push/status' || p === '/k/push/key') return ok({ ready: false, key: null, devices: 0 });
+      if (p === '/k/unread') return ok({ unread: 0 });
+      if (p === '/k/system') return ok({ google: false, coachEmail: '', coachLinked: false, coachEmailMatch: false, demo: true, publicUrl: false, push: false, cron: false, ai: false });
+      if ((r = p.match(/^\/k\/clients\/(\d+)\/poll\?after=(\d+)$/))) { const mm = F['/k/clients/' + r[1] + '/messages']; return ok({ messages: mm ? mm.messages.filter(x => x.id > +r[2]) : [], readUpTo: 0 }); }
       if (p === '/k/stack/run') {
         const ids = (b.items || []).map(i => i.id); let a = 0, rt = 0; (b.items || []).forEach(i => { if (i.decision === 'approved') a++; else rt++; });
         F['/k/stack'].items = F['/k/stack'].items.filter(x => !ids.includes(x.id)); F['/k/home'].queue = F['/k/home'].queue.filter(x => !ids.includes(x.id));
         return ok({ approved: a, returned: rt });
       }
       if ((r = p.match(/^\/k\/draft\/(\d+)$/))) { const it = F['/k/stack'].items.find(x => x.id === +r[1]); return ok({ draft: { decision: 'approved', comment: (it ? it.name + 'さん、' : '') + '提出を確認しました。具体的に書けていて、実行できたことが分かります。次は相手の反応を一言メモしてみてください。（体験用のサンプル文）' } }); }
-      if ((r = p.match(/^\/k\/clients\/(\d+)\/chat$/)) && m === 'POST') { const mm = F[p.replace('/chat', '/messages')]; if (mm) mm.messages.push({ id: Date.now(), sender_role: 'coach', body: b.body, auto: 0, created_at: new Date().toISOString() }); return ok(); }
+      if ((r = p.match(/^\/k\/clients\/(\d+)\/chat$/)) && m === 'POST') { const mm = F[p.replace('/chat', '/messages')]; const nid = Date.now(); if (mm) mm.messages.push({ id: nid, sender_role: 'coach', body: b.body, cid: b.cid, auto: 0, created_at: new Date().toISOString() }); return ok({ id: nid }); }
       return ng('demo');
     });
   };

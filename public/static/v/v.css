@@ -843,4 +843,32 @@ body.calm .fxflash { opacity: .5; }
 
 /* ===== Googleログイン ===== */
 .w-g { display: grid; gap: 10px; justify-items: center; } .w-g .or { width: 100%; display: flex; align-items: center; gap: 10px; color: var(--ink3); font-size: 12px; } .w-g .or::before, .w-g .or::after { content: ""; flex: 1; height: 1px; background: var(--line2); }
-.w-g #w-gbtn { min-height: 44px; display: flex; justify-content: center; }
+.w-g .gbtn { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; border-radius: 999px; max-width: 340px; } .w-g .gbtn:hover { background: #f7f8f8; } .w-g .gbtn[disabled] { opacity: .6; }
+
+/* チャットの選択肢つき質問 */
+.msg.askm { max-width: 92%; } .ask { margin-top: 10px; } .ask-opts { display: grid; gap: 8px; } .ask-q { margin: 10px 0 8px; }
+.ask-b { display: grid; gap: 2px; text-align: left; min-height: 48px; padding: 10px 14px; border-radius: 10px; background: var(--fld); border: 1px solid var(--line2); color: var(--ink); font-size: 14px; line-height: 1.5; cursor: pointer; }
+.ask-b small { color: var(--ink2); font-size: 12px; } .ask-b:hover, .ask-b:focus-visible { border-color: var(--gold); } .ask-b.w { text-align: center; font-weight: 700; } .ask-b.rest, .ask-b.back { text-align: center; background: transparent; color: var(--ink2); font-size: 13px; }
+.ask-b[disabled] { opacity: .55; } .ask-done { margin: 8px 0 0; font-size: 12px; color: var(--ink2); }
+
+/* Googleログインが有効なときは、ボタンを上に出し、「または」でパスワード欄へつなぐ */
+.w-g.top { margin-bottom: 4px; } .w-g.top .gbtn { order: 1; width: 100%; } .w-g.top .mute { order: 2; } .w-g.top .or { order: 3; margin-top: 6px; }
+
+/* 通知の案内（ホーム） */
+.banner .bn-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 1; min-width: 0; min-height: 44px; text-align: left; color: inherit; }
+.banner .bn-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink2); border-radius: 8px; }
+.banner:has(.bn-main) { padding: 4px 4px 4px 16px; }
+
+body:has(.sheet-wrap) .fxlan { opacity: 0; transition: opacity .2s; }
+
+/* チャット：送信失敗・未接続 */
+.msg.fail, .msg.me.fail { background: var(--card2); background-image: none; color: var(--ink); outline: 1px dashed var(--rose); outline-offset: 2px; } .msg.fail small, .msg.me.fail small { color: var(--rose); } .msg.fail .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-weight: 700; }
+.chat-head .live.off { background: #9a95a8; animation: none; box-shadow: none; }
+.net { margin: 8px 2px 0; font-size: 13px; }
+
+/* 公開の設定の確認 */
+.sys { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .sys-r { display: flex; gap: 12px; align-items: flex-start; } .sys-r .tag { flex: none; min-width: 56px; text-align: center; } .sys-r small { display: block; line-height: 1.7; }
+.msg.fail small { font-weight: 700; }
+.msg.fail .link { border: 1px solid var(--ink2); border-radius: 8px; margin-left: 6px; background: var(--card); }
+.msg.fail small, .msg.me.fail small { color: var(--ink); opacity: 1; }
+.msg.fail small::before { content: "！"; color: var(--rose); font-weight: 700; }

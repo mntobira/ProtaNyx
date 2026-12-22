@@ -10,12 +10,15 @@ import { makeDraft } from '../lib/drafts'
 import { monthApproved, nodesWithStars, streakOf } from '../lib/stats'
 import { cleanBranches, saveTree } from '../lib/tree'
 import { randomCode } from '../lib/crypto'
-import { pushTo } from '../lib/push'
+import { coachEmail, firebaseCfg } from './auth'
+import { pushReady, pushTo } from '../lib/push'
+import { mountPush } from '../lib/pushroutes'
 import { askGemini, askJson, geminiReady } from '../lib/gemini'
 import { createSurvey, surveysOf, note, bundleOf, ensurePayments, getSetting, karteOf, leagueOf, mindmapOf, prepOf, prepText, qualityOf, riskBoard, runReminders, setSetting, stackOf, notifyComment, KPT_AXES } from '../lib/tools'
 
 export const coach = new Hono<Env>()
 coach.use('*', requireRole('coach'))
+mountPush(coach, 'coach')
 const own = (db: any, id: number) => one<any>(db, "SELECT * FROM users WHERE id=? AND role='client'", id)
 
 coach.get('/home', async c => {
@@ -164,13 +167,34 @@ coach.put('/clients/:id/report-comment', async c => {
   return c.json({ ok: true })
 })
 coach.post('/clients/:id/chat', async c => {
-  const db = c.env.DB, id = Number(c.req.param('id')), b = await body(c), text = str(b.body, 800)
+  const db = c.env.DB, id = Number(c.req.param('id')), b = await body(c), text = str(b.body, 800), cid = /^[A-Za-z0-9_-]{8,40}$/.test(String(b.cid || '')) ? String(b.cid) : null
   if (!(await own(db, id))) return c.json({ ok: false, error: 'not_found' }, 404)
   if (!text) return c.json({ ok: false, error: 'empty' }, 422)
-  const r = await run(db, "INSERT INTO messages (user_id,sender_role,body) VALUES (?,'coach',?)", id, text)
-  try { await pushTo(c.env, id) } catch { /* 通知失敗は無視 */ }
+  // 同じ送信IDの再送は、二重に入れない・二重に通知しない
+  if (cid) { const dup = await one<{ id: number }>(db, 'SELECT id FROM messages WHERE user_id=? AND cid=?', id, cid); if (dup) return c.json({ ok: true, id: dup.id, dup: true }) }
+  const r = await run(db, "INSERT INTO messages (user_id,sender_role,body,cid) VALUES (?,'coach',?,?)", id, text, cid)
+  try { await pushTo(c.env, id, { title: 'コーチからメッセージ', body: text, url: '/#/chat', tag: 'chat' }) } catch { /* 通知失敗は無視 */ }
   return c.json({ ok: true, id: r.meta.last_row_id })
 })
+// 開いている会話の「新着だけ」。相手の新しいメッセージ・自分の送信の既読位置を返す（軽い）
+coach.get('/clients/:id/poll', async c => {
+  const db = c.env.DB, id = Number(c.req.param('id')), after = Math.max(0, Math.floor(Number(c.req.query('after'))) || 0)
+  if (!(await own(db, id))) return c.json({ ok: false, error: 'not_found' }, 404)
+  const msgs = await all<any>(db, 'SELECT id, sender_role, body, auto, is_read, created_at, cid FROM messages WHERE user_id=? AND id>? ORDER BY id LIMIT 100', id, after)
+  const readUpTo = (await one<{ m: number | null }>(db, "SELECT MAX(id) m FROM messages WHERE user_id=? AND sender_role='coach' AND is_read=1", id))?.m || 0
+  if (msgs.some(m => m.sender_role === 'client')) await run(db, "UPDATE messages SET is_read=1 WHERE user_id=? AND sender_role='client' AND is_read=0", id)
+  return c.json({ ok: true, messages: msgs, readUpTo })
+})
+// 本番の設定の確認（値そのものは返さない。入っているか・形式が合っているかだけ）
+coach.get('/system', c => {
+  const e = c.env, u = c.get('user'), ce = coachEmail(e), cron = String(e.CRON_SECRET || '').length >= 16
+  const mask = ce ? ce.replace(/^(.)[^@]*(@.*)$/, '$1***$2') : ''
+  return c.json({ ok: true,
+    google: !!firebaseCfg(e), coachEmail: mask, coachLinked: !!u.google_sub, coachEmailMatch: !!ce && u.email === ce,
+    demo: e.DEMO_MODE === '1', publicUrl: !!e.PUBLIC_URL, push: pushReady(e), cron, ai: geminiReady(e) })
+})
+// 画面のどこにいても、未読の件数だけを軽く確かめる
+coach.get('/unread', async c => c.json({ ok: true, unread: (await one<{ c: number }>(c.env.DB, "SELECT COUNT(*) c FROM messages WHERE sender_role='client' AND is_read=0"))?.c || 0 }))
 
 coach.get('/invites', async c => c.json({ ok: true, invites: await all(c.env.DB, 'SELECT i.code, i.plan, i.note, i.created_at, i.used_at, u.name AS used_name FROM invites i LEFT JOIN users u ON u.id=i.used_by ORDER BY i.created_at DESC LIMIT 100') }))
 coach.post('/invites', async c => {
@@ -294,7 +318,7 @@ coach.get('/inbox', async c => {
 coach.get('/clients/:id/messages', async c => {
   const db = c.env.DB, id = Number(c.req.param('id')), cl = await own(db, id)
   if (!cl) return c.json({ ok: false, error: 'not_found' }, 404)
-  const msgs = await all(db, 'SELECT id, sender_role, body, auto, is_read, created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', id)
+  const msgs = await all(db, 'SELECT id, sender_role, body, auto, is_read, created_at, cid FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', id)
   await run(db, "UPDATE messages SET is_read=1 WHERE user_id=? AND sender_role='client' AND is_read=0", id)
   const risk = (await riskBoard(db)).find(r => r.id === id)
   return c.json({ ok: true, name: cl.name, plan: cl.plan, planChat: PLANS[cl.plan as keyof typeof PLANS].chat, messages: msgs.reverse(), nudge: risk?.nudge || '' })

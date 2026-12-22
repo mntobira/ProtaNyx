@@ -7,5 +7,5 @@ export type User = {
   google_sub?: string | null; contract_status?: string; contract_email?: string | null
   cal_token?: string | null; share_goal?: number; goal_due?: string | null; share_asked?: number; league?: number
 }
-export type Bindings = { DB: any; SESSION_SECRET: string; DEMO_MODE?: string; PUBLIC_URL?: string; SETUP_KEY?: string; GEMINI_API_KEY?: string; GEMINI_MODEL?: string; GEMINI_BASE?: string; VAPID_PUBLIC?: string; VAPID_PRIVATE_JWK?: string; VAPID_SUBJECT?: string; GOOGLE_CLIENT_ID?: string }
+export type Bindings = { DB: any; SESSION_SECRET: string; DEMO_MODE?: string; PUBLIC_URL?: string; SETUP_KEY?: string; GEMINI_API_KEY?: string; GEMINI_MODEL?: string; GEMINI_BASE?: string; VAPID_PUBLIC?: string; VAPID_PRIVATE_JWK?: string; VAPID_SUBJECT?: string; CRON_SECRET?: string; FIREBASE_API_KEY?: string; FIREBASE_AUTH_DOMAIN?: string; FIREBASE_PROJECT_ID?: string; FIREBASE_APP_ID?: string; COACH_GOOGLE_EMAIL?: string }
 export type Env = { Bindings: Bindings; Variables: { user: User } }

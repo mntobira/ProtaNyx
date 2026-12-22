@@ -54,9 +54,12 @@ export const secureHeaders = async (c: Context, next: Next) => {
   if (p.startsWith('/api/')) { h.set('Cache-Control', 'no-store') }
   if (['/', '/coach'].includes(p)) {
     h.set('Cache-Control', 'no-store')
-    // Googleログインを設定したときだけ、Googleの公式ボタン用に最小限を足す（/ のみ。未設定なら従来どおり）
-    const g = p === '/' && (c.env as any)?.GOOGLE_CLIENT_ID
-    h.set('Content-Security-Policy', `default-src 'self'; script-src 'self'${g ? ' https://accounts.google.com/gsi/client' : ''}; style-src 'self' 'unsafe-inline'${g ? ' https://accounts.google.com/gsi/style' : ''}; font-src 'self'; img-src 'self' data:; connect-src 'self'${g ? ' https://accounts.google.com/gsi/' : ''}${g ? "; frame-src https://accounts.google.com/gsi/" : ''}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`)
+    // Firebaseログインを設定したときだけ、Firebase公式SDKのポップアップ用に最小限を足す（/ のみ。未設定なら従来どおり）
+    //   script-src: apis.google.com（ポップアップ用の公式スクリプト） / frame-src: 認証ドメインとGoogle
+    //   connect-src: Firebase認証のAPI3つ。画像・フォント・style・inline script の許可は増やさない
+    const e = c.env as any, g = p === '/' && e?.FIREBASE_API_KEY && e?.FIREBASE_AUTH_DOMAIN && e?.FIREBASE_PROJECT_ID
+    const ad = g ? String(e.FIREBASE_AUTH_DOMAIN).replace(/[^a-zA-Z0-9.\-]/g, '') : ''
+    h.set('Content-Security-Policy', `default-src 'self'; script-src 'self'${g ? ' https://apis.google.com' : ''}; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'${g ? ' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com' : ''}${g ? `; frame-src https://${ad} https://accounts.google.com` : ''}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`)
   }
 }
 export const ipOf = (c: Context) => c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local'
