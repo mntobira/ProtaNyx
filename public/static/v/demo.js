@@ -25,7 +25,7 @@
     const b = document.createElement('div'); b.className = 'demo-bar'; b.setAttribute('role', 'status');
     b.innerHTML = '<span class="dm-t">体験中</span><span class="dm-s">体験版です。操作は保存されません。</span><button type="button" class="dm-x">体験を終える</button>';
     b.querySelector('.dm-x').addEventListener('click', () => D.exit());
-    document.body.insertBefore(b, document.body.firstChild); document.body.classList.add('demo');
+    document.body.insertBefore(b, document.body.firstChild); document.body.classList.add('is-demo'); document.body.style.setProperty('--bar', b.offsetHeight + 'px');
   };
   D.start = kind => {
     try { SS.setItem('qdemo', kind); SS.removeItem('qdst'); } catch (e) {}

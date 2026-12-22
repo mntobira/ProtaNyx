@@ -7,6 +7,7 @@
   const seen = () => { try { return !!store().getItem(KEY); } catch (e) { return true; } };
   const mark = () => { try { store().setItem(KEY, '1'); } catch (e) {} };
   App.tourSeen = mark;
+  App.tourDue = () => !seen() && !!App.S && !App.S.actions.length;
 
   const isl = (lit) => `<svg class="tr-isl${lit ? ' lit' : ''}" viewBox="0 0 160 110" aria-hidden="true"><defs><linearGradient id="tg${lit ? 1 : 0}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC9DE"/><stop offset=".55" stop-color="#FF8DB7"/><stop offset="1" stop-color="#B5497A"/></linearGradient></defs>
     <path d="M12 84c12-34 36-54 68-54s56 20 68 54z" fill="url(#tg${lit ? 1 : 0})" stroke="#24103F" stroke-width="2.4" stroke-linejoin="round" ${lit ? '' : 'opacity=".45" stroke-dasharray="5 5"'}/>
