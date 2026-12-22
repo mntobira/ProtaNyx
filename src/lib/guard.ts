@@ -52,7 +52,7 @@ export const secureHeaders = async (c: Context, next: Next) => {
   h.set('X-Frame-Options', 'DENY'); h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
   const p = new URL(c.req.url).pathname
   if (p.startsWith('/api/')) { h.set('Cache-Control', 'no-store') }
-  if (['/', '/coach'].includes(p)) {
+  if (['/', '/coach', '/talk'].includes(p)) {
     h.set('Cache-Control', 'no-store')
     // Firebaseログインを設定したときだけ、Firebase公式SDKのポップアップ用に最小限を足す（/ のみ。未設定なら従来どおり）
     //   script-src: apis.google.com（ポップアップ用の公式スクリプト） / frame-src: 認証ドメインとGoogle

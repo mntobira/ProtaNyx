@@ -1,6 +1,8 @@
 import { Hono } from 'hono'
 import appHtml from './pages/app.html?raw'
 import coachHtml from './pages/coach.html?raw'
+import talkHtml from './pages/talk.html?raw'
+import { dm } from './routes/dm'
 import swJs from './pages/sw.js?raw'
 import manifest from './pages/manifest.webmanifest?raw'
 import type { Env } from './types'
@@ -12,7 +14,7 @@ import { all, limit, one, run } from './lib/db'
 import { buildIcs } from './lib/ics'
 import { publicBase } from './lib/url'
 import { addDays, localPlus, todayJ } from './lib/dates'
-import { isPlan } from './lib/plans'
+import { isPlan, plansScript } from './lib/plans'
 import { runReminders } from './lib/tools'
 import { pushReady } from './lib/push'
 
@@ -22,6 +24,7 @@ app.use('/api/*', csrf)
 
 app.get('/', c => c.html(appHtml))
 app.get('/coach', c => c.html(coachHtml))
+app.get('/talk', c => c.html(talkHtml))
 app.get('/app', c => c.redirect('/'))
 app.get('/login', c => c.redirect('/'))
 app.get('/sw.js', c => c.body(swJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' }))
@@ -41,6 +44,8 @@ app.get('/cal/:file', async c => {
   if (u.next_session_at && u.next_session_at >= today) items.push({ id: u.id, uid: `quest-session-${u.id}`, title: 'コーチングセッション', summary: '【セッション】コーチング', minutes: 60, place: u.meet_url || 'オンライン', scheduled_at: u.next_session_at, desc: `コーチングセッション${u.meet_url ? '\n参加URL: ' + u.meet_url : ''}\nアプリ: ${origin}/` })
   return c.body(buildIcs(items, origin), 200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' })
 })
+
+app.get('/plans.js', c => c.body(plansScript(), 200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }))
 
 app.get('/api/health', c => c.json({ ok: true, service: 'quest-coaching', ts: new Date().toISOString() }))
 
@@ -71,6 +76,7 @@ app.post('/api/apply', async c => {
 app.route('/api', auth)
 app.route('/api/c', client)
 app.route('/api/k', coach)
+app.route('/api/dm', dm)
 
 app.notFound(c => (c.req.path.startsWith('/api/') ? c.json({ ok: false, error: 'not_found' }, 404) : c.redirect('/')))
 app.onError((e: any, c) => {

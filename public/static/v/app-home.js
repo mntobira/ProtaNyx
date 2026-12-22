@@ -5,7 +5,7 @@
   const X = () => App.X;
   const greet = S => { const hr = +S.now.slice(11, 13); return hr < 5 ? 'まだ夜ですね' : hr < 11 ? 'おはようございます' : hr < 18 ? 'こんにちは' : 'おつかれさまです'; };
   const open = a => a.status === 'planned' || a.status === 'returned';
-  const AI_NOTE = '提出内容はコメント案の作成のためAIに送信されます。承認と返信はコーチが行います。';
+  const AI_NOTE = '提出内容はコメント案の作成のためAIに送信されます。承認と返信はコーチが行います。行動の内容と、メンバー向けチャットの短い文は、抽象的かどうかの判定と言い換えのためにもAIに送信されます。';
   App.AI_NOTE = AI_NOTE;
 
   /* 状態の表示（本人には「確認待ち」「承認」「差し戻し」だけを見せる） */
@@ -307,11 +307,12 @@
         if (best && best !== st.node) { st.node = best; $$('#ad-nodes .chip').forEach(c => c.classList.toggle('on', +c.dataset.n === best)); refreshSum(); }
       };
       $('#ad-hints').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { title.focus(); infer(b.dataset.t); Q.fx.type(title, b.dataset.t, judgeNow); } });
+      let pass = null; // AIが出した案を選んだときの確認ずみの印
       const showJudge = j => {
         if (!j) { jEl.innerHTML = ''; return; }
-        Q.mount(jEl, h`<div class="judge ${j.level}">${j.reason}${j.suggestion ? h`<button type="button" data-sg="${j.suggestion}">「${j.suggestion}」に書き換える</button>` : ''}</div>`);
+        Q.mount(jEl, h`<div class="judge ${j.level}">${j.reason}${j.suggestion ? h`<button type="button" data-sg="${j.suggestion}">「${j.suggestion}」に書き換える</button>` : ''}${(j.suggestions || []).map(s => h`<button type="button" data-sg="${s.title}" data-pass="${s.pass}">「${s.title}」に書き換える</button>`)}</div>`);
       };
-      jEl.addEventListener('click', e => { const b = e.target.closest('[data-sg]'); if (b) Q.fx.type(title, b.dataset.sg, judgeNow); });
+      jEl.addEventListener('click', e => { const b = e.target.closest('[data-sg]'); if (!b) return; pass = b.dataset.pass || null; if (pass) { title.value = b.dataset.sg; err.textContent = ''; infer(title.value); judgeNow(); } else Q.fx.type(title, b.dataset.sg, judgeNow); });
       const judgeNow = () => { const v = title.value.trim(); if (v.length < 4) return showJudge(null); Q.post('/c/judge', { text: v, goal_id: st.goal || null, node_id: st.node }).then(j => { if (j.ok && title.value.trim() === v) showJudge(j); }); };
       title.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { infer(title.value); judgeNow(); }, 350); });
       if (st.node) Q.get('/c/hints/' + st.node).then(j => { if (j.ok && j.hints && j.hints.length && !title.value) Q.mount($('#ad-hints'), h`${j.hints.slice(0, 2).concat(Q.fx.STARTERS.slice(0, 1)).map(x => h`<button type="button" class="chip hint" data-t="${x}">${x}</button>`)}`); });
@@ -320,7 +321,7 @@
         if (v.length < 4) { title.focus(); return (err.textContent = '「何をするか」を書いてください'); }
         if (!when) return (err.textContent = '「いつやるか」を選んでください');
         Q.busy(btn, true);
-        Q.post('/c/actions', { title: v, minutes: st.min, place: st.place, scheduled_at: when, node_id: st.node, goal_id: st.goal || null }).then(j => {
+        Q.post('/c/actions', { title: v, minutes: st.min, place: st.place, scheduled_at: when, node_id: st.node, goal_id: st.goal || null, pass }).then(j => {
           Q.busy(btn, false);
           if (!j.ok) { if (j.judge) showJudge(j.judge); err.textContent = Q.errMsg(j, { vague: '「何をするか」が分かる書き方にしてください', when: '2週間以内の未来の日時を選んでください', too_many: '1週間の行動は7件までです', place: '場所を選んでください', title: 'やることを書いてください' }); return; }
           const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top); Q.fx.flash(r.left + r.width / 2, r.top); setTimeout(() => Q.fx.lanterns(4), 1500);

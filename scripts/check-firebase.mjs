@@ -26,13 +26,17 @@ if (online && !bad) {
     const j = await r.json().catch(() => ({}))
     if (!r.ok) ng(`Firebaseに問い合わせできませんでした（${r.status} ${j?.error?.message || ''}）。APIキーが違う、または Authentication がまだ有効化されていません`)
     else {
-      const g = (j.idpConfig || []).find(x => x.provider === 'GOOGLE_COM')
-      g?.enabled ? ok('Googleログインが有効になっています') : ng('Googleログインが有効になっていません（Authentication → Sign-in method → Google を有効にする）')
+      // getProjectConfig には有効なログイン方法が載らないため、Googleの認証URLを作れるかで確かめる
+      const a2 = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=${encodeURIComponent(k)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(domainArg ? { Referer: `https://${domainArg}/` } : {}) }, body: JSON.stringify({ providerId: 'google.com', continueUri: 'http://localhost' }) })
+      const j2 = await a2.json().catch(() => ({}))
+      a2.ok && j2.authUri ? ok('Googleログインが有効になっています') : ng(`Googleログインを確認できません（${j2?.error?.message || a2.status}）。Authentication → Sign-in method → Google を確認してください`)
       const dom = j.authorizedDomains || []
       console.log('--   承認済みドメイン:', dom.join(', ') || '(なし)')
       if (domainArg) dom.includes(domainArg) ? ok('承認済みドメインに ' + domainArg + ' があります') : ng(domainArg + ' が承認済みドメインにありません（Authentication → Settings → 承認済みドメイン に追加）')
       else wn('--domain=あなたのVercelのドメイン を付けると、追加漏れも確認できます')
-      if (j.projectId && j.projectId !== p) ng(`プロジェクトIDが違います（Firebase側は ${j.projectId}）`)
+      // ここで返る projectId は「プロジェクト番号」。appId（1:番号:web:…）の番号と比べる
+      const num = (env.FIREBASE_APP_ID || '').split(':')[1]
+      if (num && j.projectId && j.projectId !== num) ng(`FIREBASE_API_KEY と FIREBASE_APP_ID が別のプロジェクトのものです`)
     }
   } catch { wn('ネットワークに出られず、オンライン確認はできませんでした') }
 } else if (!online) console.log('--   --online を付けると、Google有効・承認済みドメインも確認します')

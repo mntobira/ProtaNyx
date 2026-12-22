@@ -77,8 +77,8 @@
     const strip = []; for (let i = 7; i >= 0; i--) strip.push({ w: addD(ws, -7 * i), lit: i === 0 && appr.some(a => wstart(a.done_at.slice(0, 10)) === ws), cur: i === 0 });
     const mo = t.slice(0, 7);
     return ok({
-      user: { id: 1, role: 'client', name: '体験ユーザー', email: '', plan: 'standard', planLabel: 'スタンダード', handle: 'ゲスト', onboarded: true },
-      plan: { key: 'standard', label: 'スタンダード', price: 4980, branches: 4, chat: 'unlimited', chatLimit: 0, app: true, sessions: 1 },
+      user: { id: 1, role: 'client', name: '体験ユーザー', email: '', plan: 'standard', planLabel: window.QPLANS.standard.label, handle: 'ゲスト', onboarded: true },
+      plan: Object.assign({ key: 'standard' }, window.QPLANS.standard),
       goal: s.goal, nodes, today: t, now: nowS(), dow: (new Date().getDay() + 6) % 7, weekStart: ws, weekEnd: we, nextWeek: addD(ws, 7), actions: acts,
       weekDone: wk.filter(a => a.status === 'approved').length, weekTotal: wk.length, stars: appr.length, month: { approved: appr.filter(a => a.done_at.slice(0, 7) === mo).length, target: 4, label: mo },
       streak: { weeks: strip[7].lit ? 1 : 0, strip, rescue: { available: false, used: false, target: null } }, noteDone: false, lastReview: null, session: s.session ? { at: s.session, meet: null, note: '' } : { at: null, meet: null, note: null },

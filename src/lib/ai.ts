@@ -37,7 +37,7 @@ export function judge(raw: string, ctx?: { goal?: string | null; theme?: string 
   }
   if (abs) {
     const r = REPL.find(([re]) => re.test(abs))
-    return { level: 'vague', reason: `「${abs}」は実行したか確認できません。次のように書き換えられます。`, suggestion: `${topicOf(t)}を${r ? r[1] : '1つだけ形にして、共有する'}` }
+    return { level: 'vague', reason: `「${abs}」は実行したか確認できません。次のように書き換えられます。`, suggestion: `${topicOf(t)}${r?.[1].startsWith('最初の一手') ? 'の' : 'を'}${r ? r[1] : '1つだけ形にして、共有する'}` }
   }
   return { level: 'check', reason: '動作が見つかりません。「〜を送る」「〜を書く」のように動詞で終えてください。', suggestion: null }
 }
