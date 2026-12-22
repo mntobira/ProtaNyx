@@ -317,7 +317,7 @@ Vercel が 404 になっていた原因は、Vercel 用のビルド設定と入�
 1. https://console.firebase.google.com/ → 「プロジェクトを追加」。名前は `protanyx` など。Googleアナリティクスは「オフ」でよい。
 2. 左メニュー「構築」→「Authentication」→「始める」→「Sign-in method」→「Google」を有効にする（サポートメールは自分のアドレス）。他の方法（メール/パスワードなど）は有効にしない。
 3. 同じ画面の「設定」→「承認済みドメイン」に、公開するドメインを追加する（例：`xxxx.vercel.app`。独自ドメインを使うなら、そのドメインも）。`localhost` と `プロジェクトID.firebaseapp.com` は最初から入っている。
-4. 「ユーザー アクション」（Settings → User actions）の「作成（登録）を有効にする」は **オン** のままにする（オフだと初めての人が `auth/admin-restricted-operation` で入れない。許可していないメールはアプリ側ではじく）。
+4. 「ユーザーの操作」（Settings → User actions）で「サインアップを有効にする」を **オフ** にすると、契約外の人がFirebase側にアカウントを作れなくなる（この手順は任意。アプリ側でも契約外は入れない）。
 5. プロジェクトの設定（歯車）→「全般」→「マイアプリ」→「ウェブ（</>）」でアプリを登録 → 表示される `firebaseConfig` の次の3つ（あれば4つ）を控える：`apiKey` / `authDomain` / `projectId`（`appId` は任意）。これらは **公開してよい値**（秘密ではない）。サービスアカウントの鍵（JSON）は **使わない・作らない**。
 6. 環境変数に入れる（下の表）。Vercelなら Settings → Environment Variables に `FIREBASE_API_KEY` `FIREBASE_AUTH_DOMAIN` `FIREBASE_PROJECT_ID`（`FIREBASE_APP_ID`）を追加して、再デプロイ。手元なら `.dev.vars` に書く。
 7. 確認：`npm run check:firebase`（形式の確認）／`node scripts/check-firebase.mjs --online --domain=xxxx.vercel.app`（Googleが有効か・承認済みドメインに入っているかを、Firebaseに問い合わせて確認）。

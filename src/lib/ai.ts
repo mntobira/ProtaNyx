@@ -96,7 +96,7 @@ export function monthlyAnalysis(acts: MAct[], notes: { keep?: string | null; pro
     const l = [...m.entries()].filter(([, v]) => v.t >= min).sort((a, b) => rate(b[1]) - rate(a[1]) || b[1].t - a[1].t)
     return { best: l[0], worst: l.length > 1 ? l[l.length - 1] : undefined }
   }
-  const DOW = ['月', '火', '水', '木', '金', '土', '日'] as const
+  const DOW = ['月', '火', '水', '木', '金', '土', '日']
   const bands = by(a => band(Number(a.scheduled_at.slice(11, 13))))
   const days = by(a => dow(a.scheduled_at))
   const lens = by(a => (a.minutes <= 15 ? '15分以内' : a.minutes <= 30 ? '30分前後' : '45分以上'))
