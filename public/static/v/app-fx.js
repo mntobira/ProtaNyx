@@ -48,17 +48,15 @@
     if (prev && prev < S.weekStart && !$('.tour') && !$('.sheet-wrap')) setTimeout(() => newSea(S), 500);
   };
 
-  /* ---- 開いたとき：目標の言葉が、ひとときだけ浮かぶ（セッションごとに1回。さわれば消える） ---- */
+  /* ---- 開いたとき：地図の目標の札を、一度だけそっと光らせる（何も重ねない） ---- */
   const intro = () => {
     const S = App.S, box = $('#hm-map'); if (!S || !box || Q.reduced || !S.goal || (App.tourDue && App.tourDue())) return;
     if ($('.op')) return void setTimeout(intro, 700); // 開幕の映像が終わってから
     const key = 'qintro:' + who(); if (window.sessionStorage.getItem(key)) return;
     if ($('.tour') || $('.sheet-wrap') || $('.newsea') || $('.ob')) return;
+    const card = box.querySelector('.goalcard'); if (!card) return;
     try { window.sessionStorage.setItem(key, '1'); } catch (e) {}
-    const o = document.createElement('div'); o.className = 'hm-intro'; o.setAttribute('aria-hidden', 'true');
-    o.innerHTML = '<small>あなたの航海</small><p>' + Q.esc(S.goal) + '</p>'; document.body.appendChild(o); Q.fx.dream && Q.fx.dream(o);
-    const t = setTimeout(() => o.remove(), 5200);
-    o.addEventListener('click', () => { clearTimeout(t); o.remove(); });
+    card.classList.add('note');
   };
 
   const hv = App.views.home;

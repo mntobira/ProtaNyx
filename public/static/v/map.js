@@ -217,7 +217,7 @@
       const gt = o.goal || '目標が未設定です', lines = [], per = cp ? 13 : 11, mx = cp ? 2 : 3; for (let i = 0; i < gt.length && lines.length < mx; i += per) lines.push(gt.slice(i, i + per));
       if (gt.length > per * mx) lines[mx - 1] = lines[mx - 1].slice(0, per - 1) + '…';
       const cw = Math.max(...lines.map(l => l.length)) * (cp ? 12 : 13.5) + 40, ch = (cp ? 8 : 24) + lines.length * (cp ? 17 : 18) + 12;
-      s += `<g transform="translate(${pad + 26} ${cp ? 12 : st0 + 22})"><rect width="${f1(cw)}" height="${ch}" rx="8" fill="${DK}" fill-opacity=".82" stroke="${BLU}" stroke-opacity=".6" stroke-width="1"/><path d="M0 8Q0 0 8 0H12V${ch}H8Q0 ${ch} 0 ${ch - 8}z" fill="${PK2}"/>
+      s += `<g class="goalcard" transform="translate(${pad + 26} ${cp ? 12 : st0 + 22})"><rect width="${f1(cw)}" height="${ch}" rx="8" fill="${DK}" fill-opacity=".82" stroke="${BLU}" stroke-opacity=".6" stroke-width="1"/><path d="M0 8Q0 0 8 0H12V${ch}H8Q0 ${ch} 0 ${ch - 8}z" fill="${PK2}"/>
         ${cp ? '' : `<text x="${f1(cw / 2 + 6)}" y="17" text-anchor="middle" style="font:700 10.5px var(--sans);letter-spacing:.3em" fill="${YL}">航海図</text>`}${lines.map((l, i) => `<text x="${f1(cw / 2 + 6)}" y="${(cp ? 22 : 38) + i * (cp ? 17 : 18)}" text-anchor="middle" style="font:700 ${cp ? 12 : 13}px var(--serif);letter-spacing:.05em" fill="${INK}">${esc(l)}</text>`).join('')}</g>`;
       const chp = M.chapter(total), rib = `${chp.no}　${chp.name}`, rw = rib.length * 14 + 40;
       const rhit = inter ? ` class="node" tabindex="0" role="button" aria-label="この地図の記録を開く" data-do="mapStory"` : '';
