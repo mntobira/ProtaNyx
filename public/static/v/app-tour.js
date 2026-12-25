@@ -38,8 +38,8 @@
   App.tour = () => {
     if ($('.tour')) return; cur = 0;
     const o = document.createElement('div'); o.className = 'tour'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'tr-t');
-    o.innerHTML = '<div class="tour-in"></div>'; document.body.appendChild(o); Q.fx.sky(o, 5);
-    draw(o.firstChild); document.addEventListener('keydown', key);
+    o.innerHTML = '<div class="tour-in"></div>'; document.body.appendChild(o); Q.fx.sky(o, 5); Q.fx.dream && Q.fx.dream(o);
+    draw(o.querySelector('.tour-in')); document.addEventListener('keydown', key);
   };
   App.acts.tour = () => App.tour();
   App.acts.tourNext = () => { cur = Math.min(SL.length - 1, cur + 1); draw($('.tour-in')); };

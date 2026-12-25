@@ -290,23 +290,23 @@ client.post('/rescue', async c => {
 // ---------- みんな ----------
 client.get('/together', async c => {
   const u = c.get('user'), db = c.env.DB, cur = weekStartOf(todayJ())
-  const cnt = await one<{ n: number }>(db, "SELECT COUNT(*) n FROM users WHERE role='client' AND plan!='solo' AND share_goal=1 AND handle IS NOT NULL")
+  const cnt = await one<{ n: number }>(db, "SELECT COUNT(*) n FROM users WHERE role='client' AND plan!='solo' AND share_goal=1")
   const participants = cnt?.n || 0, enough = participants >= MIN_PEERS
   // 今週に行動した人の合計。誰かを特定できない数だけを公開の設定に関係なく返す（利用者が少ない間は返さない）
   const pop = await one<{ n: number }>(db, "SELECT COUNT(*) n FROM users WHERE role='client' AND plan!='solo'")
   const act = await one<{ n: number }>(db, "SELECT COUNT(DISTINCT a.user_id) n FROM actions a JOIN users x ON x.id=a.user_id WHERE a.status='approved' AND a.week_start=? AND x.role='client' AND x.plan!='solo'", cur)
   const total = (pop?.n || 0) >= MIN_PEERS ? act?.n || 0 : null
-  const base = { ok: true, me: u.handle, share: u.share_goal === 1, asked: u.share_asked === 1, participants, need: MIN_PEERS, total }
+  const base = { ok: true, me: u.name, share: u.share_goal === 1, asked: u.share_asked === 1, participants, need: MIN_PEERS, total }
   // 同意していない人、または参加者が少ない間は他の人の情報を返さない
   if (u.share_goal !== 1 || !enough) return c.json({ ...base, enough, members: [], feed: [], week: null, cheersForMe: 0 })
-  const feed = await all(db, `SELECT a.id, a.minutes, a.done_at, u.handle, n.title AS node_title,
+  const feed = await all(db, `SELECT a.id, a.minutes, a.done_at, u.name AS handle, n.title AS node_title,
       (SELECT COUNT(*) FROM cheers c WHERE c.action_id=a.id) AS cheers,
       EXISTS(SELECT 1 FROM cheers c WHERE c.action_id=a.id AND c.from_user=?) AS cheered
     FROM actions a JOIN users u ON u.id=a.user_id LEFT JOIN nodes n ON n.id=a.node_id
     WHERE a.status='approved' AND u.role='client' AND u.plan!='solo' AND u.share_goal=1 AND u.id!=? ORDER BY a.done_at DESC LIMIT 20`, u.id, u.id)
   const w = await one<{ lit: number; people: number }>(db, `SELECT COUNT(*) lit, COUNT(DISTINCT a.user_id) people FROM actions a JOIN users u ON u.id=a.user_id WHERE a.status='approved' AND a.week_start=? AND u.plan!='solo' AND u.share_goal=1`, cur)
   const mine = await one<{ c: number }>(db, "SELECT COUNT(*) c FROM cheers ch JOIN actions a ON a.id=ch.action_id WHERE a.user_id=? AND substr(ch.created_at,1,10)>=?", u.id, addDays(todayJ(), -7))
-  // 公開するのはニックネーム・抽象的な目標・今週のテーマのみ。回数や順位は出さない
+  // 公開するのは名前・抽象的な目標・今週のテーマのみ。回数や順位は出さない
   const mem = await all<any>(db, `SELECT u.id, u.handle, u.goal,
       (SELECT title FROM goal_items g WHERE g.user_id=u.id AND g.level='week' AND g.period=? ORDER BY g.pos LIMIT 1) AS week_goal
     FROM users u WHERE u.role='client' AND u.plan!='solo' AND u.share_goal=1 AND u.id!=? AND u.handle IS NOT NULL ORDER BY u.handle`, cur, u.id)
@@ -462,7 +462,7 @@ client.put('/league', async c => {
 client.post('/league/cheer', async c => {
   const u = c.get('user'), db = c.env.DB, b = await body(c), cur = weekStartOf(todayJ())
   if (!(await limit(db, `lc:${u.id}`, 40, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
-  const t = await one<any>(db, "SELECT id FROM users WHERE handle=? AND role='client' AND league=1 AND id!=?", str(b.handle, 40), u.id)
+  const t = await one<any>(db, "SELECT id FROM users WHERE name=? AND role='client' AND league=1 AND share_goal=1 AND id!=?", str(b.handle, 40), u.id)
   if (!t) return c.json({ ok: false, error: 'not_found' }, 404)
   await run(db, 'INSERT OR IGNORE INTO league_cheers (week_start,from_user,to_user) VALUES (?,?,?)', cur, u.id, t.id)
   return c.json({ ok: true })

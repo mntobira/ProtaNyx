@@ -146,6 +146,21 @@
     });
   };
 
+  // みんなのチャットの未読：入口に数を出し、増えたら画面内でも知らせる（端末の通知をオンにしていなくても気づけるように）
+  let dmN = null, dmAt = 0;
+  const paint = () => document.querySelectorAll('[data-dm]').forEach(a => {
+    let b = a.querySelector('.badge');
+    if (!dmN) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('span'); b.className = 'badge'; a.appendChild(b); }
+    if (b.textContent !== String(dmN)) b.textContent = String(dmN);
+  });
+  const dmPoll = () => {
+    if (document.hidden || location.pathname.indexOf('/talk') === 0 || !document.querySelector('[data-dm]')) return;
+    dmAt = Date.now();
+    Q.get('/dm/unread').then(j => { if (!j || !j.ok) return; if (j.n > (dmN || 0)) Q.toast(j.from + 'さんからメッセージが届いています'); dmN = j.n; paint(); });
+  };
+  setInterval(() => { paint(); if (Date.now() - dmAt > 20000) dmPoll(); }, 1500);
+
   // 通知をタップしたとき、開いているアプリが画面を切り替える
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
     const d = e.data; if (!d || d.type !== 'go' || typeof d.url !== 'string') return;

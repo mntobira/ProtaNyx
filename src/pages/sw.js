@@ -1,4 +1,4 @@
-const V = 'protanyx-v25', SHELL = ['/static/v/v.css', '/static/v/fonts/fonts.css', '/static/v/fonts/zenkaku-400.woff2', '/static/v/fonts/zenkaku-700.woff2', '/static/v/fonts/shippori-700.woff2', '/static/v/fonts/cormorant-600.woff2', '/plans.js', '/static/v/core.js', '/static/v/fx.js', '/static/v/app-fx.js', '/static/v/push.js', '/static/v/art.js', '/static/v/map.js', '/static/v/logo-128.png']
+const V = 'protanyx-v29', SHELL = ['/static/v/v.css', '/static/v/fonts/fonts.css', '/static/v/fonts/zenkaku-400.woff2', '/static/v/fonts/zenkaku-700.woff2', '/static/v/fonts/shippori-700.woff2', '/static/v/fonts/cormorant-600.woff2', '/plans.js', '/static/v/core.js', '/static/v/fx.js', '/static/v/fx-dream.js', '/static/v/opening.js', '/static/v/app-fx.js', '/static/v/push.js', '/static/v/art.js', '/static/v/map.js', '/static/v/logo-128.png']
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())) })
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())) })
 self.addEventListener('fetch', e => {
@@ -26,6 +26,10 @@ self.addEventListener('notificationclick', e => {
   const url = (e.notification.data && e.notification.data.url) || '/'
   const coach = url.indexOf('/coach') === 0
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => {
+    if (url.indexOf('/talk') === 0) {
+      const t = l.find(c => new URL(c.url).pathname === '/talk')
+      return t ? t.focus().then(c => c.navigate(url)).catch(() => self.clients.openWindow(url)) : self.clients.openWindow(url)
+    }
     // 同じ側（クライアント画面／コーチ画面）の開いている画面があれば、それを前に出して画面を切り替える
     for (const c of l) {
       const inCoach = new URL(c.url).pathname.indexOf('/coach') === 0

@@ -17,10 +17,13 @@ import { addDays, localPlus, todayJ } from './lib/dates'
 import { isPlan, plansScript } from './lib/plans'
 import { runReminders } from './lib/tools'
 import { pushReady } from './lib/push'
+import { ensureVapid } from './lib/vapid'
 
 const app = new Hono<Env>()
 app.use('*', secureHeaders)
 app.use('/api/*', csrf)
+// 通知の鍵を用意する（失敗しても、通知以外は動かす）
+app.use('/api/*', async (c, next) => { if (c.req.path !== '/api/config' && c.req.path !== '/api/health') try { await ensureVapid(c.env, new URL(c.req.url).origin) } catch (e) { console.error('vapid', e) } await next() })
 
 app.get('/', c => c.html(appHtml))
 app.get('/coach', c => c.html(coachHtml))

@@ -7,9 +7,6 @@ import { makeD1, noDb } from './d1-libsql'
 // @ts-ignore 仮想モジュール（scripts/build-vercel.mjs が作る）
 import MIGRATIONS from 'virtual:migrations'
 
-// 体験用アカウントは、指定がなければ表示する（出したくないときは DEMO_MODE=0）
-if (process.env.DEMO_MODE === undefined) process.env.DEMO_MODE = '1'
-
 // SESSION_SECRET が未設定（16文字未満）のときは、サーバーだけが持つ Turso のトークンから作る。
 // Turso のトークンを入れ替えると全員が一度ログアウトになる。SESSION_SECRET を設定すれば、そちらを使う
 if (String(process.env.SESSION_SECRET || '').length < 16) {
@@ -33,11 +30,6 @@ const setup = () => (ready ||= (async () => {
     // 既存DBに手で流した場合でも止まらないよう、すでにある表・列のエラーだけは記録して先へ進む
     try { await client.executeMultiple(sql) } catch (e: any) { if (!/already exists|duplicate column/i.test(String(e?.message))) throw e }
     await client.execute({ sql: 'INSERT OR IGNORE INTO _migrations (name,at) VALUES (?,?)', args: [name, new Date().toISOString()] })
-  }
-  // 体験用アカウントは DEMO_MODE=1 で、ユーザーが1人もいないときだけ入れる
-  if (process.env.DEMO_MODE === '1') {
-    const n = Number((await client.execute({ sql: 'SELECT COUNT(*) FROM users', args: [] })).rows[0][0])
-    if (n === 0) { const seed: any = await import('virtual:seed'); await client.executeMultiple(seed.default()) }
   }
 })().catch(e => { ready = null; throw e }))
 

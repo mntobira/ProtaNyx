@@ -28,9 +28,9 @@
   App.side = tab => {
     const S = App.S, chat = S.chat && S.chat.mode !== 'none', unread = chat && S.chat.unread;
     const item = (key, label, icon) => h`<a class="dk${key === tab ? ' on' : ''}" href="#/${key}"${key === tab ? raw(' aria-current="page"') : ''}>${raw(Q.ic[icon])}<span>${label}</span>${key === 'chat' && unread ? h`<span class="badge">${S.chat.unread}</span>` : ''}</a>`;
-    return h`<aside class="side"><a class="brand" href="#/chat">${raw(Q.art.logo())}<span>ProtaNyx<br><small>${S.user.handle || ''}</small></span></a>
-        <nav aria-label="メイン">${chat ? item('chat', 'チャット', 'chat') : ''}${item('home', '航海図', 'map')}<p class="grp">メニュー</p>${PANELS.filter(p => p[0] !== 'chat').map(p => item(p[0], p[1], p[2]))}</nav>
-        <div class="foot">${S.user.name}さん<br>${S.plan.label}プラン</div></aside>`;
+    return h`<aside class="side"><a class="brand" href="#/chat">${raw(Q.art.logo())}<span>ProtaNyx<br><small>${S.user.name}</small></span></a>
+        <nav aria-label="メイン">${chat ? item('chat', 'チャット', 'chat') : ''}${item('home', '航海図', 'map')}<a class="dk" href="/talk" data-dm>${raw(Q.ic.people)}<span>みんなのチャット</span></a><p class="grp">メニュー</p>${PANELS.filter(p => p[0] !== 'chat').map(p => item(p[0], p[1], p[2]))}</nav>
+        <div class="foot">${S.plan.label}プラン</div></aside>`;
   };
   App.shell = (tab, inner) => {
     const S = App.S, chat = S.chat && S.chat.mode !== 'none', unread = chat && S.chat.unread;
@@ -40,7 +40,7 @@
       <div>
         <header class="top">${!chat ? h`<a class="topback" href="#/home">${raw(Q.ic.back)}<span>航海図へ</span></a>` : tab === 'chat' ? h`<span class="topback" aria-hidden="true"></span>` : h`<a class="topback" href="#/chat">${raw(Q.ic.back)}<span>チャットへ</span></a>`}
           <span class="top-t">${cur ? cur[1] : ''}</span>
-          <button class="menubtn" data-do="menu">${raw(Q.ic.inbox)}<span>メニュー</span>${unread ? h`<i class="dot"></i>` : ''}</button></header>
+          <a class="btn sm top-dm" href="/talk" data-dm>みんな</a><button class="menubtn" data-do="menu">${raw(Q.ic.inbox)}<span>メニュー</span>${unread ? h`<i class="dot"></i>` : ''}</button></header>
         <main class="page view" id="view" tabindex="-1">${inner}</main>
       </div>
       ${App.dock(tab, cur, unread)}</div>`;
@@ -83,85 +83,89 @@
   window.addEventListener('hashchange', () => { if (App.S) App.render(); });
   Q.authLost = () => { if (App.S) { App.S = null; Q.closeSheets(); App.welcome('login'); Q.toast('ログインの有効期限が切れました', 'error'); } };
 
-  /* ============ ログイン / 登録 / 申込 ============ */
+  /* ============ ログイン / 申込 ============ */
   const DEMO_NODES = [{ id: 0, kind: 'goal', title: '', stars: 7 }, { id: 1, kind: 'branch', title: '発信', stars: 4 }, { id: 2, kind: 'branch', title: '人との関係', stars: 3 }, { id: 3, kind: 'branch', title: '仕組みづくり', stars: 0 }];
   const demoMap = wide => {
     const W = wide ? Math.round(innerWidth * (1.25 / 2.25)) : 400, H = wide ? innerHeight : 380;
     return Q.map.render({ goal: 'なりたい姿をここに描く', nodes: DEMO_NODES, acts: [{ node_id: 1, status: 'planned' }, { node_id: 2, status: 'submitted' }, { node_id: 3, status: 'planned' }], W, H, bare: true, safeB: wide ? 300 : 0, interactive: false });
   };
-  let mode = 'login';
-  App.welcome = m => {
-    mode = m || mode; document.body.classList.remove('hm');
-    const seg = h`<div class="seg" role="tablist"><button role="tab" class="${mode === 'login' ? 'on' : ''}" data-do="wmode" data-m="login">ログイン</button><button role="tab" class="${mode === 'join' ? 'on' : ''}" data-do="wmode" data-m="join">招待コードで登録</button></div>`;
-    let form;
-    if (mode === 'login') form = h`<form id="w-f" class="stack" novalidate>
+  App.welcome = () => {
+    document.body.classList.remove('hm');
+    const form = h`<form id="w-f" class="stack" novalidate>
       <label class="f"><span>メールアドレス</span><input class="in" name="email" type="email" inputmode="email" autocomplete="username" required></label>
       <label class="f"><span>パスワード</span><input class="in" name="pw" type="password" autocomplete="current-password" required></label>
-      <p class="err" id="w-err"></p><button class="btn pri block" type="submit">ログイン</button></form><div id="w-g" class="w-g" hidden><p class="or"><span>または</span></p><button class="btn gbtn block" type="button" data-do="gsign"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>Googleでログイン</span></button><p class="mute" style="text-align:center">契約中のGoogleアカウントだけ入れます。</p></div>`;
-    else form = h`<form id="w-f" class="stack" novalidate>
-      <label class="f"><span>招待コード（コーチから届きます）</span><input class="in code" name="code" maxlength="12" autocapitalize="characters" autocomplete="off" required style="font-size:18px"></label>
-      <label class="f"><span>お名前</span><input class="in" name="name" maxlength="40" autocomplete="name" required></label>
-      <label class="f"><span>メールアドレス</span><input class="in" name="email" type="email" inputmode="email" autocomplete="username" required></label>
-      <label class="f"><span>パスワード（8文字以上）</span><input class="in" name="pw" type="password" autocomplete="new-password" minlength="8" required></label>
-      <p class="err" id="w-err"></p><button class="btn pri block" type="submit">登録する</button></form>`;
-    if (mode === 'login') Q.cfg().then(j => { if (j && j.firebase) { const w = $('#w-g'), f = $('#w-f'); if (w && f) { f.parentNode.insertBefore(w, f); w.classList.add('top'); w.hidden = false; } } });
-    Q.fetchConfig().then(demo => {
-      const box = $('#w-demo'); if (!box || !demo) return;
-      Q.mount(box, h`<details class="demo"><summary>体験用アカウントで入る</summary><p class="mute">パスワードは自動で入ります。</p><div class="chips">${[['premium@quest.demo', 'プレミアム'], ['standard@quest.demo', 'スタンダード'], ['light@quest.demo', 'ライト'], ['solo@quest.demo', '単体']].map(d => h`<button class="chip" type="button" data-do="demo" data-e="${d[0]}">${d[1]}</button>`)}</div></details>`);
-    });
+      <p class="err" id="w-err"></p><button class="btn pri block" type="submit">ログイン</button></form><div id="w-g" class="w-g" hidden><p class="or"><span>または</span></p><button class="btn gbtn block" type="button" data-do="gsign"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>Googleでログイン</span></button><p class="mute" style="text-align:center">登録されたGoogleアカウントだけ入れます。</p><p class="err" id="w-gerr" role="alert"></p></div>`;
+    Q.cfg().then(j => { if (j && j.firebase) gsetup(j.firebase); });
     const wide = innerWidth >= 900, map = demoMap(wide);
     const steps = h`<ol class="wsteps" aria-label="使い方の流れ"><li><b>1</b><span>なりたい姿を決める</span></li><li><b>2</b><span>テーマの島に分ける</span></li><li><b>3</b><span>毎週の行動にする</span></li></ol>`;
-    const trial = h`<section class="trial" aria-label="ログインせずに試す"><p class="trial-k"><i></i>ログインせずに試す</p>
-      <div class="trial-g"><button class="tcard" type="button" data-do="tryClient"><span class="tc-i">${raw(Q.ic.map)}</span><b>ユーザー画面を体験</b><small>行動を決めるところまで</small><em>${raw(Q.ic.arrow)}</em></button>
-      <button class="tcard b" type="button" data-do="tryCoach"><span class="tc-i">${raw(Q.ic.chat)}</span><b>コーチ画面を体験</b><small>確認・承認と管理</small><em>${raw(Q.ic.arrow)}</em></button></div>
-      <p class="mute">サンプルです。保存されません。</p></section>`;
     Q.mount(root, h`<div class="welcome-wrap"><div class="art-side" aria-hidden="false">${wide ? h`<div class="mapcard art">${raw(map)}</div><div class="art-over"><p class="art-k">ProtaNyx</p><p class="art-t">目標を<br>一枚の<span>航海図</span>に。</p>${steps}</div>` : ''}</div>
       <div class="full welcome">${wide ? '' : h`<div class="welcome-hero"><div class="mapcard art">${raw(map)}</div></div>`}
-        <div class="brand">${raw(Q.art.logo())}<span>ProtaNyx<br><small>コーチングアプリ</small></span></div>
+        <div class="brand w-title">${raw(Q.art.logo())}<p class="w-name">ProtaNyx</p><small>コーチングアプリ</small></div>
         <div class="body"><div><h1 class="h1">目標から、<br><span class="hl">今週の一歩</span>まで。</h1>
           <p class="lead">なりたい姿を、毎週の小さな一歩にします。</p></div>
-          ${seg}${form}
-          <p class="mute" style="text-align:center">体験を希望する方は <button class="link" data-do="apply">こちらから申し込む</button></p>${trial}<div id="w-demo"></div></div></div></div>`);
+          ${form}
+          <p class="mute" style="text-align:center">参加を希望する方は <button class="link" data-do="apply">こちらから申し込む</button></p></div></div></div>`);
     const f = $('#w-f'), err = $('#w-err');
     f.addEventListener('submit', e => {
       e.preventDefault(); const b = $('button[type=submit]', f); err.textContent = '';
       const v = n => (f.elements[n] ? f.elements[n].value.trim() : '');
-      if (mode === 'login') {
-        if (!v('email') || !f.elements.pw.value) { err.textContent = 'メールとパスワードを入れてください'; return; }
-        Q.busy(b, true); Q.post('/auth/login', { email: v('email'), password: f.elements.pw.value }).then(j => enter(j, b, err, { invalid: 'メールかパスワードが違います', contract: '契約が確認できません。コーチに連絡してください', coach_google: 'コーチは「Googleでログイン」から入ってください', too_many: '何度か続けて失敗しました。10分ほど待ってください' }));
-      } else {
-        if (!v('code') || !v('name') || !v('email') || f.elements.pw.value.length < 8) { err.textContent = 'すべて入れてください（パスワードは8文字以上）'; return; }
-        Q.busy(b, true); Q.post('/auth/register', { code: v('code'), name: v('name'), email: v('email'), password: f.elements.pw.value }).then(j => enter(j, b, err, { code: '招待コードが違うか、すでに使われています', exists: 'このメールは登録済みです。ログインしてください', email: 'メールの形式をご確認ください', password: 'パスワードは8文字以上です', name: 'お名前を入れてください', too_many: '試行が続きました。しばらく待ってください' }));
-      }
+      if (!v('email') || !f.elements.pw.value) { err.textContent = 'メールとパスワードを入れてください'; return; }
+      Q.busy(b, true); Q.post('/auth/login', { email: v('email'), password: f.elements.pw.value }).then(j => enter(j, b, err, { invalid: 'メールかパスワードが違います', contract: '契約が確認できません。コーチに連絡してください', coach_google: 'コーチは「Googleでログイン」から入ってください', too_many: '何度か続けて失敗しました。10分ほど待ってください' }));
     });
   };
   /* Googleログイン（Firebase Authentication）：ボタンを押したときだけ公式SDK（自前配信の fb.js）を読み込む。検証と契約の確認はサーバー */
-  const GERR = { contract: 'このGoogleアカウントでは、契約が確認できません。コーチに連絡してください', invalid: 'Googleの確認に失敗しました。もう一度お試しください', too_many: '試行が続きました。しばらく待ってください', unavailable: 'いま確認できません。しばらくして試してください', blocked: 'ポップアップがブロックされました。許可してもう一度お試しください', network: '通信できませんでした。電波のよい所でもう一度お試しください', domain: 'このアドレスでは、Googleログインがまだ許可されていません。コーチに連絡してください', db_not_configured: 'データの保存先がまだ設定されていないため、ログインできません。管理する人にお知らせください', db_setup: 'サーバーを準備しています。少し待ってからもう一度お試しください', server: 'サーバーでエラーが起きました。少し待ってからもう一度お試しください', disabled: 'Googleログインの設定がまだありません。管理する人にお知らせください' };
-  const FBERR = { 'auth/popup-blocked': 'blocked', 'auth/network-request-failed': 'network', 'auth/unauthorized-domain': 'domain', 'auth/operation-not-allowed': 'domain', 'auth/invalid-api-key': 'domain', 'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'domain' };
-  const loadFb = () => window.QFB ? Promise.resolve() : new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = '/static/v/fb.js'; sc.onload = ok; sc.onerror = ng; document.head.appendChild(sc); });
+  const GERR = { signup_off: '新しい人の登録が Firebase で止められています。Firebase の「Authentication → 設定 → ユーザー アクション」で「作成（登録）を有効にする」をオンにしてください', contract: 'このGoogleアカウントでは、契約が確認できません。コーチに連絡してください', invalid: 'Googleの確認に失敗しました。もう一度お試しください', too_many: '試行が続きました。しばらく待ってください', unavailable: 'いま確認できません。しばらくして試してください', blocked: 'ログイン画面が開けませんでした。もう一度ボタンを押してください', closed: 'ログインが完了しませんでした。もう一度押してください。続くときは、SafariかChromeで開き直してください', closed_app: 'ホーム画面のアイコンからは、ログインできないことがあります。SafariかChromeで開いてお試しください', network: '通信できませんでした。電波のよい所でもう一度お試しください', domain: 'このアドレスでは、Googleログインがまだ許可されていません。コーチに連絡してください', db_not_configured: 'データの保存先がまだ設定されていないため、ログインできません。管理する人にお知らせください', db_setup: 'サーバーを準備しています。少し待ってからもう一度お試しください', server: 'サーバーでエラーが起きました。少し待ってからもう一度お試しください', disabled: 'Googleログインの設定がまだありません。管理する人にお知らせください' };
+  const FBERR = { 'auth/popup-blocked': 'blocked', 'auth/network-request-failed': 'network', 'auth/unauthorized-domain': 'domain', 'auth/operation-not-allowed': 'domain', 'auth/admin-restricted-operation': 'signup_off', 'auth/invalid-api-key': 'domain', 'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'domain' };
+  let fbLoad = null, fbCfg = null;
+  const loadFb = () => window.QFB ? Promise.resolve() : (fbLoad = fbLoad || new Promise((ok, ng) => { const sc = document.createElement('script'); sc.src = '/static/v/fb.js'; sc.onload = ok; sc.onerror = () => { fbLoad = null; sc.remove(); ng(); }; document.head.appendChild(sc); }));
+  const ua = navigator.userAgent;
+  const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  // LINEやInstagramなどのアプリ内の画面では、Googleがログインを断る
+  const inApp = () => /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua) && !standalone());
+  const gsay = text => { const e = $('#w-gerr'); if (!e) return; e.textContent = text; if (text) e.scrollIntoView({ block: 'nearest' }); };
+  /* Googleの欄を出す。部品はここで先に読み込んでおく（押してから読むと、スマホで別画面がブロックされる） */
+  const gsetup = cfg => {
+    const w = $('#w-g'), f = $('#w-f'); if (!w || !f) return;
+    f.parentNode.insertBefore(w, f); w.classList.add('top'); w.hidden = false;
+    if (inApp()) {
+      const line = /\bLine\//.test(ua), url = location.origin + '/';
+      Q.mount(w, h`<div class="card w-inapp"><p><b>このアプリの中の画面では、Googleログインができません。</b></p><p class="mute">SafariかChromeで開いてください。</p>
+        ${line ? h`<a class="btn pri block" href="${url}?openExternalBrowser=1">ブラウザで開く</a>` : ''}<button type="button" class="btn block" data-do="copyUrl">アドレスをコピー</button><p class="mute w-url">${url}</p></div>`);
+      return;
+    }
+    loadFb().then(() => QFB.prepare(cfg)).catch(() => {});
+    fbCfg = cfg;
+  };
+  App.acts.copyUrl = () => { const u = location.origin + '/'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => Q.toast('コピーしました')).catch(() => Q.toast('下のアドレスを長押しでコピーしてください')); };
+  const emailOf = t => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) { return ''; } };
   App.acts.gsign = el => {
-    const err = $('#w-err'); if (err) err.textContent = ''; const say = k => { const e = $('#w-err'); if (e) e.textContent = GERR[k] || 'Googleでログインできませんでした（コード：' + String(k || '不明').slice(0, 60) + '）'; };
+    const err = $('#w-err'); if (err) err.textContent = ''; gsay('');
+    const say = (k, email) => gsay((GERR[k] || 'Googleでログインできませんでした（コード：' + String(k || '不明').slice(0, 60) + '）') + (k === 'contract' && email ? '（選んだアカウント：' + email + '）' : ''));
     Q.busy(el, true);
-    Q.cfg().then(j => { if (!j || !j.firebase) throw 0; return loadFb().then(() => QFB.login(j.firebase)); }).then(r => {
-      if (r.error) { Q.busy(el, false); if (r.error !== 'auth/popup-closed-by-user' && r.error !== 'auth/cancelled-popup-request') say(FBERR[r.error] || r.error); return; }
-      return Q.post('/auth/google', { credential: r.token }).then(j => { if (j.ok) return enter(j, null, err || { textContent: '' }, {}); Q.busy(el, false); say(j.error); });
-    }).catch(() => { Q.busy(el, false); say('network'); });
+    const done = r => {
+      if (r.error) {
+        Q.busy(el, false);
+        if (r.error === 'auth/cancelled-popup-request') return;
+        if (r.error === 'auth/popup-closed-by-user') return say(standalone() ? 'closed_app' : 'closed');
+        return say(FBERR[r.error] || r.error);
+      }
+      return Q.post('/auth/google', { credential: r.token }).then(j => { if (j.ok) return enter(j, null, { textContent: '' }, {}); Q.busy(el, false); say(j.error, emailOf(r.token)); });
+    };
+    const fail = () => { Q.busy(el, false); say('network'); };
+    // 準備ができていれば、押したその場で開く
+    if (window.QFB && fbCfg) return void QFB.login(fbCfg).then(done).catch(fail);
+    Q.cfg().then(j => { if (!j || !j.firebase) throw 0; return loadFb().then(() => QFB.login(j.firebase)); }).then(done).catch(fail);
   };
   function enter(j, b, err, map) {
     if (!j.ok) { if (b) Q.busy(b, false); err.textContent = Q.errMsg(j, map); return; }
     if (j.user.role === 'coach') { location.href = '/coach'; return; }
     App.start();
   }
-  App.acts.tryClient = () => Q.demo.start('client');
-  App.acts.tryCoach = () => Q.demo.start('coach');
-  App.acts.wmode = el => App.welcome(el.dataset.m);
-  App.acts.demo = el => { const f = $('#w-f'); if (mode !== 'login') return; f.elements.email.value = el.dataset.e; f.elements.pw.value = 'quest-demo-2026'; f.requestSubmit(); };
   Q.cfg = () => (Q._cf = Q._cf || Q.get('/config'));
-  Q.fetchConfig = () => Q.cfg().then(j => !!(j && j.demo));
 
   App.acts.apply = () => {
-    Q.sheet(() => h`<div class="sheet-h"><h3>体験の申し込み</h3>${App.X}</div>
-      <p class="lead" style="margin-bottom:14px">お名前とメールを送ってください。コーチから招待コードをご連絡します。</p>
+    Q.sheet(() => h`<div class="sheet-h"><h3>参加の申し込み</h3>${App.X}</div>
+      <p class="lead" style="margin-bottom:14px">お名前とGoogleのメールアドレスを送ってください。コーチが登録すると、Googleでログインできます。</p>
       <form id="ap-f" class="stack" novalidate>
         <label class="f"><span>お名前</span><input class="in" name="name" maxlength="60" autofocus></label>
         <label class="f"><span>メールアドレス</span><input class="in" name="email" type="email" inputmode="email"></label>

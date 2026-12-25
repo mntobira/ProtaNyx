@@ -1,4 +1,4 @@
-/* ProtaNyx — タイトル画面の演出：幕開け・夜空・極光・ほたる・流れ星・指先の光・文字の光。app-fx.js のあと、boot.js の前に読み込む */
+/* ProtaNyx — タイトル画面の演出：夜空・極光・ほたる・流れ星・指先の光・文字の光。app-fx.js のあと、boot.js の前に読み込む */
 (function () {
   'use strict';
   if (!window.App || !App.welcome || !window.Q) return;
@@ -98,27 +98,22 @@
     walk(el);
   };
 
-  /* ---- 幕開け：ひとつの光 → 輪 → 名前 → 言葉。さわれば飛ばせる ---- */
-  const opening = wrap => {
-    wrap.classList.add('t-seq');
-    const o = document.createElement('div'); o.className = 't-open'; o.setAttribute('aria-hidden', 'true');
-    o.innerHTML = '<div class="t-in"><i class="t-dot"></i><i class="t-ring"></i><i class="t-ring b"></i><i class="t-ring c"></i><p class="t-logo">ProtaNyx</p><p class="t-sub">目標から、今週の一歩まで。</p></div>';
-    document.body.appendChild(o);
-    let done = false; const timers = [];
-    const off = () => { removeEventListener('pointerdown', skip, true); removeEventListener('keydown', skip, true); };
-    const skip = e => { if (done) return; done = true; off(); if (e && e.type === 'pointerdown') { const eat = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 450); } timers.forEach(clearTimeout); o.classList.add('skip'); wrap.classList.add('t-skip'); setTimeout(() => o.remove(), 700); Q.fx && Q.fx.lanterns(3); };
-    addEventListener('pointerdown', skip, true); addEventListener('keydown', skip, true);
-    timers.push(setTimeout(() => { if (Q.fx) Q.fx.flash(innerWidth / 2, innerHeight * .46); }, 2300));
-    timers.push(setTimeout(() => { if (Q.fx) Q.fx.lanterns(5); }, 2900));
-    timers.push(setTimeout(() => { done = true; off(); o.remove(); }, 4500));
-  };
-
+  /* ---- 開幕の映像は opening.js。終わるまで中身は待ち、そのあと題字から順に浮かぶ ---- */
   const enhance = () => {
     const wrap = document.querySelector('.welcome-wrap'); if (!wrap) return;
-    const again = opened; if (again) wrap.classList.add('t-again');
-    split(wrap.querySelector('.welcome .h1')); split(wrap.querySelector('.art-t'));
-    start();
-    if (!opened) { opened = true; let seen = false; try { seen = !!sessionStorage.getItem('qtitle'); sessionStorage.setItem('qtitle', '1'); } catch (e) {} if (!Q.reduced && !seen) opening(wrap); else wrap.classList.add('t-again'); }
+    split(wrap.querySelector('.w-name')); split(wrap.querySelector('.welcome .h1')); split(wrap.querySelector('.art-t'));
+    const stage = () => {
+      wrap.classList.remove('t-wait'); start();
+      if (!document.querySelector('.t-dream')) { const d = document.createElement('div'); d.className = 't-dream'; wrap.prepend(d); Q.fx.dream(d, { aurora: false, power: .7 }); }
+    };
+    const play = () => { stop(); wrap.classList.add('t-wait'); wrap.classList.remove('t-again'); window.scrollTo(0, 0); try { localStorage.setItem('qop', new Date().toDateString()); } catch (e) {} Q.fx.opening(stage); };
+    if (Q.fx.opening && !Q.reduced) {
+      const foot = wrap.querySelector('.welcome > .body > .mute');
+      if (foot) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link op-again'; b.textContent = 'オープニングをもう一度見る'; b.addEventListener('click', play); foot.after(b); }
+    }
+    if (opened) { wrap.classList.add('t-again'); return stage(); }
+    opened = true; let seen = false; try { seen = !!sessionStorage.getItem('qtitle'); sessionStorage.setItem('qtitle', '1'); } catch (e) {}
+    if (Q.fx.opening && !Q.reduced && !seen) play(); else { wrap.classList.add('t-again'); stage(); }
   };
   App.welcome = function () { const r = orig.apply(this, arguments); try { enhance(); } catch (e) { if (window.console) console.error(e); } return r; };
 

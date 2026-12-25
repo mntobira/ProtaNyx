@@ -101,14 +101,14 @@
 
   /* ============ 仲間 ============ */
   App.views.together = () => {
-    Q.mount(root, App.shell('together', h`${App.head('', '仲間', '同じように目標に取り組むメンバーの様子です。ニックネームだけが表示されます。')}${skel('tg-box')}`));
+    Q.mount(root, App.shell('together', h`${App.head('', '仲間', '同じように目標に取り組むメンバーの様子です。公開に同意した人の名前が表示されます。')}${skel('tg-box')}`));
     Q.get('/c/together').then(j => {
       const box = $('#tg-box'); if (!box) return; if (!j.ok) return Q.mount(box, App.empty('people', '読み込めませんでした。'));
       // 今週の行動人数は公開の設定に関係なく表示する（人数だけで、誰かは分からない）
       const tot = j.total == null ? '' : h`<section class="card sun tg-total"><p class="tg-n"><b class="num">${j.total}</b><span>人</span></p><p class="tg-t">今週、${j.total}人が行動しました</p><p class="mute">誰が行動したかは表示されません。人数だけの合計です。</p></section>`;
       if (!j.share) return Q.mount(box, h`${tot}<section class="card"><h2 class="h2">公開すると見られます</h2>
         <p class="lead" style="margin:8px 0 12px">自分の情報を公開した人だけが他のメンバーの情報を見られます。初期設定は「公開しない」です。</p>
-        <ul class="rs"><li>公開される：ニックネーム、最終的な目標の要約、今週の取り組み分野</li><li>公開されない：実名、行動の内容、提出物、ノート、一人ひとりの回数や順位</li></ul>
+        <ul class="rs"><li>公開される：アカウントの名前、最終的な目標の要約、今週の取り組み分野</li><li>公開されない：メールアドレス、行動の内容、提出物、ノート、一人ひとりの回数や順位</li></ul>
         <div class="act-btns" style="margin-top:14px"><button class="btn pri" data-do="shareSet" data-v="1">公開して見る</button><button class="btn" data-do="shareSheet">詳しく見る</button></div></section>`);
       if (!j.enough) return Q.mount(box, h`${tot}<section class="card"><h2 class="h2">参加者が集まり次第表示されます</h2>
         <p class="lead" style="margin-top:8px">公開しているメンバーが${j.need}人以上になると表示されます（いま${j.participants}人）。少人数で個人が特定されないための設定です。</p>
