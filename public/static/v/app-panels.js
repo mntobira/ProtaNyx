@@ -138,7 +138,7 @@
     const on = !!App.S.share;
     Q.sheet(() => h`<div class="sheet-h"><h3>進捗の公開</h3>${X()}</div>
       <p class="lead" style="margin-bottom:12px">公開すると、同じく公開しているメンバーに次の情報だけが見えます。</p>
-      <ul class="rs"><li>ニックネーム（実名は表示しません）</li><li>最終的な目標（短く要約した一文）</li><li>今週の取り組み分野</li></ul>
+      <ul class="rs"><li>アカウントの名前</li><li>最終的な目標（短く要約した一文）</li><li>今週の取り組み分野</li></ul>
       <p class="mute" style="margin:12px 0">行動の内容、提出物、ノート、コーチとのやり取り、順位や回数は表示されません。公開しない場合、他のメンバーの情報も見られません。いつでも変更できます。</p>
       <div class="seg" role="group" aria-label="公開の設定"><button class="${on ? '' : 'on'}" data-do="shareSet" data-v="0">公開しない</button><button class="${on ? 'on' : ''}" data-do="shareSet" data-v="1">公開する</button></div>`);
   };
@@ -202,7 +202,7 @@
         ${row('ホーム画面に追加', standalone() ? 'ホーム画面から起動しています。' : 'アプリとして起動でき、通知も受け取れます。', standalone() ? h`<span class="tag sun">設定済み</span>` : h`<button class="btn sm" data-do="install">手順を見る</button>`)}
         <div class="set-r" id="push-row"></div></section>
       <div class="sec"><h2 class="h2">プライバシー</h2></div>
-      <section class="card set">${row('進捗の公開', S.share ? '公開中です。ニックネーム・目標の要約・今週の取り組み分野のみ表示されます。' : '公開していません（初期設定）。', h`<button class="btn sm" data-do="shareSheet">${S.share ? '設定を変更' : '設定する'}</button>`)}
+      <section class="card set">${row('進捗の公開', S.share ? '公開中です。名前・目標の要約・今週の取り組み分野のみ表示されます。' : '公開していません（初期設定）。', h`<button class="btn sm" data-do="shareSheet">${S.share ? '設定を変更' : '設定する'}</button>`)}
         ${row('AIの利用について', App.AI_NOTE + '送信するのはコメント案の作成に必要な範囲の記録です。', '')}</section>
       <div class="sec"><h2 class="h2">プロフィール</h2></div>
       <section class="card set">${row('目標', '最終的な姿から今週の目標までを編集します。', h`<a class="btn sm" href="#/goals">開く</a>`)}

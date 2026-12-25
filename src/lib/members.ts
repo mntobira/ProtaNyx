@@ -1,6 +1,6 @@
 // Googleで通すメールと、メンバー同士のチャットに参加できる人をここで決める。
 // 変えたいときは環境変数 ALLOWED_GOOGLE_EMAILS（カンマ区切り）。設定すると、下の初期値の代わりに使う。
-const DEFAULT_ALLOWED = ['s.yutoneko7@gmail.com', 'mntobira@gmail.com']
+const DEFAULT_ALLOWED = ['s.yutoneko7@gmail.com', 'mntobira@gmail.com', 'ryousuke.tani@aiesec.jp']
 
 export const allowedEmails = (env: any): string[] =>
   (String(env.ALLOWED_GOOGLE_EMAILS || '').trim() ? String(env.ALLOWED_GOOGLE_EMAILS).split(',') : DEFAULT_ALLOWED)

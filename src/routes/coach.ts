@@ -9,7 +9,7 @@ import { monthlyAnalysis } from '../lib/ai'
 import { makeDraft } from '../lib/drafts'
 import { monthApproved, nodesWithStars, streakOf } from '../lib/stats'
 import { cleanBranches, saveTree } from '../lib/tree'
-import { randomCode } from '../lib/crypto'
+import { hashPassword } from '../lib/crypto'
 import { coachEmail, firebaseCfg } from './auth'
 import { pushReady, pushTo } from '../lib/push'
 import { mountPush } from '../lib/pushroutes'
@@ -136,6 +136,20 @@ coach.put('/clients/:id/session', async c => {
   await run(db, 'UPDATE users SET next_session_at=?, meet_url=?, session_note=? WHERE id=?', at, meet || null, str(b.note, 300) || null, id)
   return c.json({ ok: true })
 })
+// お客様の追加：名前・Googleのメールアドレスでコーチが登録。本人は「Googleでログイン」するだけで入れる
+coach.post('/clients', async c => {
+  const db = c.env.DB, u = c.get('user'), b = await body(c), name = str(b.name, 40), em = str(b.email, 254).toLowerCase()
+  if (!name) return c.json({ ok: false, error: 'name' }, 422)
+  if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(em)) return c.json({ ok: false, error: 'email' }, 422)
+  if (!isPlan(b.plan)) return c.json({ ok: false, error: 'plan' }, 422)
+  if (em === coachEmail(c.env) || await one(db, 'SELECT id FROM users WHERE lower(email)=? OR lower(contract_email)=?', em, em)) return c.json({ ok: false, error: 'exists' }, 409)
+  if (!(await limit(db, 'client:add', 60, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
+  // パスワードは使わないので、誰にも分からない値を入れる
+  const r = await run(db, "INSERT INTO users (role,email,name,pass_hash,plan,coach_id,handle,contract_email) VALUES ('client',?,?,?,?,?,?,?)", em, name, await hashPassword(crypto.randomUUID() + crypto.randomUUID()), b.plan, u.id, name, em)
+  const id = Number(r.meta.last_row_id)
+  await run(db, "INSERT INTO messages (user_id,sender_role,body,auto,is_read) VALUES (?,'coach',?,1,0)", id, `${name}さん、はじめまして。コーチの谷です。まずは、なりたい姿を一言で大丈夫なので教えてください。`)
+  return c.json({ ok: true, id })
+})
 coach.put('/clients/:id/plan', async c => {
   const db = c.env.DB, id = Number(c.req.param('id')), b = await body(c)
   if (!(await own(db, id))) return c.json({ ok: false, error: 'not_found' }, 404)
@@ -196,20 +210,6 @@ coach.get('/system', c => {
 // 画面のどこにいても、未読の件数だけを軽く確かめる
 coach.get('/unread', async c => c.json({ ok: true, unread: (await one<{ c: number }>(c.env.DB, "SELECT COUNT(*) c FROM messages WHERE sender_role='client' AND is_read=0"))?.c || 0 }))
 
-coach.get('/invites', async c => c.json({ ok: true, invites: await all(c.env.DB, 'SELECT i.code, i.plan, i.note, i.created_at, i.used_at, u.name AS used_name FROM invites i LEFT JOIN users u ON u.id=i.used_by ORDER BY i.created_at DESC LIMIT 100') }))
-coach.post('/invites', async c => {
-  const db = c.env.DB, b = await body(c)
-  if (!isPlan(b.plan)) return c.json({ ok: false, error: 'plan' }, 422)
-  if (!(await limit(db, 'invite:make', 60, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
-  for (let i = 0; i < 5; i++) {
-    const code = randomCode()
-    try { await run(db, 'INSERT INTO invites (code,plan,note) VALUES (?,?,?)', code, b.plan, str(b.note, 40) || null); return c.json({ ok: true, code }) } catch { /* 重複は再試行 */ }
-  }
-  return c.json({ ok: false, error: 'retry' }, 500)
-})
-coach.delete('/invites/:code', async c => {
-  await run(c.env.DB, 'DELETE FROM invites WHERE code=? AND used_by IS NULL', c.req.param('code')); return c.json({ ok: true })
-})
 coach.get('/applications', async c => c.json({ ok: true, applications: await all(c.env.DB, 'SELECT * FROM applications ORDER BY id DESC LIMIT 200') }))
 coach.put('/applications/:id', async c => {
   const b = await body(c)

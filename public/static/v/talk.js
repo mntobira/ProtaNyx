@@ -15,11 +15,15 @@
     if (j.status === 401) return needLogin();
     if (!j.ok) { Q.mount(root, h`<main class="full chat-full"><p class="err">${errText(j)}</p></main>`); timer = setTimeout(list, 8000); return; }
     ME = j;
-    Q.mount(root, h`<main class="talk"><a class="link-btn" href="${homeHref()}">← アプリへ戻る</a><h1 class="h1">みんなのチャット</h1><p class="mute">${ME.me.name}さんとしてログイン中</p>
+    Q.mount(root, h`<main class="talk"><a class="link-btn" href="${homeHref()}">← アプリへ戻る</a><h1 class="h1">みんなのチャット</h1><p class="mute">${ME.me.name}さんとしてログイン中</p><div class="set-r card" id="tk-push"></div>
       <a class="tk-row ai" href="#ai"><span class="av">AI</span><span class="tk-t"><b>タスク具体化AI</b><small>ぼんやりした予定を、今日できる行動にします</small></span></a>
       ${j.people.map(p => h`<a class="tk-row" href="#${p.id}"><span class="av">${p.name.slice(0, 1)}</span><span class="tk-t"><b>${p.name}${p.coach ? '（コーチ）' : ''}</b><small>${p.last || 'まだ会話はありません'}</small></span>${p.unread ? h`<span class="badge">${p.unread}</span>` : ''}</a>`)}
       ${j.people.length ? '' : h`<p class="mute chat-none">${j.member ? '話せる相手がまだいません。相手が一度Googleでログインすると、ここに出ます。' : 'このアカウントは、メンバー同士のチャットの対象外です。'}</p>`}</main>`);
-    timer = setTimeout(() => { if (!location.hash) list(); }, 8000);
+    Q.push.draw(ME.me.role === 'coach' ? 'coach' : 'client', $('#tk-push'));
+    // 一覧は8秒ごとに更新する。通知の欄を作り直さないよう、変化があったときだけ描き直す
+    const sig = x => JSON.stringify(x.people), now = sig(j);
+    const watch = async () => { if (my !== gen || location.hash) return; const n = await Q.get('/dm/people'); if (my !== gen || location.hash) return; if (n.ok && sig(n) !== now) return list(); timer = setTimeout(watch, 8000); };
+    timer = setTimeout(watch, 8000);
   };
 
   /* はじいたとき・案を出すときのカード。mode: 'send'（そのまま送れる） / 'ai'（予定に入れられる） */
@@ -96,4 +100,5 @@
 
   const route = () => { const k = location.hash.slice(1); k === AI || /^\d+$/.test(k) ? room(k) : list(); };
   addEventListener('hashchange', route); route();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();

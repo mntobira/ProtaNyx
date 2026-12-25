@@ -18,7 +18,7 @@
 
   /* ナビ */
   const MAIN = [['queue', '承認', 'inbox'], ['risk', '離脱リスク', 'alert'], ['chat', '相談', 'chat'], ['clients', 'クライアント', 'users']];
-  const SUB = [['schedule', '日程', 'cal'], ['pay', '集金', 'yen'], ['review', '振り返り', 'chart'], ['league', '仲間ボード', 'people'], ['invites', '招待コード', 'ticket'], ['apps', '体験申込', 'mail'], ['status', '機能の実装状況', 'chart']];
+  const SUB = [['schedule', '日程', 'cal'], ['pay', '集金', 'yen'], ['review', '振り返り', 'chart'], ['league', '仲間ボード', 'people'], ['apps', '体験申込', 'mail'], ['status', '機能の実装状況', 'chart']];
   const badge = k => { const D = C.D, b = D.badges || {}; return ({ queue: D.queue.length, risk: b.risk, chat: b.unread, pay: b.unpaid, apps: D.newApps })[k] || 0; };
   const owner = v => (v === 'client' ? 'clients' : v);
   C.shell = (view, inner) => {
@@ -27,9 +27,9 @@
     const side = n => h`<a class="dk${on === n[0] ? ' on' : ''}" href="#/${n[0]}">${raw(Q.ic[n[2]])}<span>${n[1]}</span>${badge(n[0]) ? h`<span class="badge">${badge(n[0])}</span>` : ''}</a>`;
     return h`<div class="app">
       <aside class="side"><a class="brand" href="#/queue">${raw(Q.art.logo())}<span>ProtaNyx<br><small>コーチ</small></span></a>
-        <nav aria-label="管理メニュー">${MAIN.map(side)}<p class="grp">管理</p>${SUB.map(side)}</nav>
+        <nav aria-label="管理メニュー">${MAIN.map(side)}<a class="dk" href="/talk" data-dm>${raw(Q.ic.chat)}<span>みんなのチャット</span></a><p class="grp">管理</p>${SUB.map(side)}</nav>
         <div class="foot">${D.me.name} コーチ<br><button class="link" data-do="logout">ログアウト</button></div></aside>
-      <div><header class="top"><a class="brand" href="#/queue">${raw(Q.art.logo())}<span>コーチ</span></a><button class="iconbtn" data-do="logout" aria-label="ログアウト">${raw(Q.ic.out)}</button></header>
+      <div><header class="top"><a class="brand" href="#/queue">${raw(Q.art.logo())}<span>コーチ</span></a><a class="btn sm" href="/talk" data-dm>みんなのチャット</a><button class="iconbtn" data-do="logout" aria-label="ログアウト">${raw(Q.ic.out)}</button></header>
         <main class="page c-page view" id="view" tabindex="-1">${inner}</main></div>
       <div class="dock"><nav aria-label="管理メニュー">${MAIN.map(n => link(n))}<a class="dk${subOn || on === 'more' ? ' on' : ''}" href="#/more">${raw(Q.ic.doc)}<span>その他</span>${(badge('pay') + badge('apps')) ? h`<i class="dot"></i>` : ''}</a></nav></div></div>`;
   };
@@ -254,9 +254,27 @@
   C.views.clients = () => {
     const L = C.D.clients;
     Q.mount(root, C.shell('clients', h`${C.head('CLIENTS', 'クライアント', '', h`<span class="tag">${L.length}名</span>`)}
+      <details class="card cl-add"${L.length ? '' : raw(' open')}><summary>お客様を追加する</summary>
+        <form id="ca-f" class="stack" novalidate><div class="grid2">
+          <label class="f"><span>お名前</span><input class="in" name="name" maxlength="40" autocomplete="off"></label>
+          <label class="f"><span>Googleのメールアドレス</span><input class="in" name="email" type="email" inputmode="email" autocomplete="off"></label></div>
+          <label class="f"><span>プラン</span><select class="in" name="plan">${Object.keys(PL).map(k => h`<option value="${k}"${k === 'standard' ? raw(' selected') : ''}>${PL[k]}</option>`)}</select></label>
+          <p class="mute">追加すると、本人は「Googleでログイン」するだけで入れます。</p>
+          <p class="err" id="ca-err" role="alert"></p><button class="btn pri sm" type="submit">追加する</button></form></details>
       ${L.length ? L.map(c => h`<a class="cl-row" href="#/client/${c.id}"><span class="av">${c.name.slice(0, 1)}</span>
         <span><b>${c.name}</b> <span class="tag">${PL[c.plan]}</span>${c.onboarded ? '' : h` <span class="tag coral">初期設定前</span>`}${c.waiting ? h` <span class="badge" title="承認待ち">${c.waiting}</span>` : ''}${c.unread ? h` <span class="tag sea">相談${c.unread}</span>` : ''}<br><span class="mute">${c.goal || '目標は未設定'}</span></span>
-        <span class="cl-meta">今週 <b>${c.week_done}</b> / ${c.week_total}<br>累計 ${c.stars}件${c.last_seen_at ? h`<br>最終 ${Q.rel(c.last_seen_at)}` : ''}</span></a>`) : C.empty('people', 'まだクライアントはいません。招待コードを発行してください。')}`));
+        <span class="cl-meta">今週 <b>${c.week_done}</b> / ${c.week_total}<br>累計 ${c.stars}件${c.last_seen_at ? h`<br>最終 ${Q.rel(c.last_seen_at)}` : ''}</span></a>`) : C.empty('people', 'まだクライアントはいません。上の欄から追加してください。')}`));
+    const f = $('#ca-f');
+    f.addEventListener('submit', e => {
+      e.preventDefault(); const b = $('button[type=submit]', f), err = $('#ca-err'); err.textContent = '';
+      const name = f.elements.name.value.trim(), email = f.elements.email.value.trim();
+      if (!name || !email) { err.textContent = 'お名前とメールを入れてください'; return; }
+      Q.busy(b, true);
+      Q.post('/k/clients', { name, email, plan: f.elements.plan.value }).then(j => {
+        if (!j.ok) { Q.busy(b, false); err.textContent = Q.errMsg(j, { email: 'メールの形式をご確認ください', exists: 'このメールは、すでに登録されています', too_many: '追加が続きました。しばらく待ってください' }); return; }
+        Q.toast(name + 'さんを追加しました'); C.load().then(() => C.views.clients());
+      });
+    });
   };
 
   /* ===== その他 ===== */
@@ -369,7 +387,7 @@
   };
   C.acts.kpDel = el => { if (confirm('この振り返りを削除しますか？')) Q.del('/k/kpt/' + el.dataset.id).then(() => C.views.review()); };
 
-  /* ===== 仲間ボード（匿名） ===== */
+  /* ===== 仲間ボード ===== */
   /* ===== 機能の実装状況（コーチ向け11項目） ===== */
   const FEATS = [
     ['AIコメント案の作成（下書き）', '実装済み', 'Gemini構造化出力。キー未設定時は「下書き未作成」と表示'],
@@ -378,10 +396,10 @@
     ['クライアントのカルテ・目標の階層表示', '実装済み', '最終的な姿から今週の目標・行動まで'],
     ['セッション準備シート', '実装済み', '直近の行動・ノート・好みを集約'],
     ['日程・空き枠の管理', '実装済み', 'クライアントが空き枠から予約'],
-    ['チャット・通知の自動投稿', '一部', 'アプリ内メッセージは実装済み。端末へのプッシュ配信は鍵の設定後に有効'],
+    ['チャット・通知の自動投稿', '一部', 'アプリ内メッセージは実装済み。端末への通知は「オンにする」を押した端末に届く'],
     ['月次レポートへのコメント', '実装済み', 'データが少ない月は「参考値」と表示'],
     ['集金管理（未／済）', '一部', '管理のみ。オンライン決済は未実装（Stripe連携なし）'],
-    ['仲間ボード（匿名・同意制）', '一部', '順位なし。5人未満は非表示。コーチ側は一覧のみ'],
+    ['仲間ボード（同意制）', '一部', '順位なし。5人未満は非表示。コーチ側は一覧のみ'],
     ['初回アンケートの反映項目の確認', '実装済み', 'カルテと面談準備に回答と反映内容を項目ごとに表示'],
   ];
   C.views.status = () => {
@@ -396,9 +414,8 @@
         <ul class="sys">${[
           row('Googleログイン', j.google, 'お客様のログイン画面に「Googleでログイン」が出ています。', 'FIREBASE_API_KEY / AUTH_DOMAIN / PROJECT_ID を入れて再デプロイしてください。'),
           row('コーチのGoogleメール', !!j.coachEmail && j.coachEmailMatch, j.coachEmail + ' で入っています。Googleに紐づいています。', j.coachEmail ? 'COACH_GOOGLE_EMAIL（' + j.coachEmail + '）と、いまのログインが一致していません。' : 'COACH_GOOGLE_EMAIL を入れると、コーチはそのGoogleアカウントだけになります。'),
-          row('体験用アカウント', !j.demo, 'ログイン画面に出ていません（DEMO_MODE=0）。', 'ログイン画面に出ています。公開では DEMO_MODE=0 にします。'),
           row('公開URL（PUBLIC_URL）', j.publicUrl, '入っています。カレンダー購読などで使われます。', '入っていません。カレンダー購読のURLが正しくならない場合があります。', true),
-          row('スマホ通知', j.push, '鍵が入っています。', 'VAPID の鍵を入れると有効になります（手順書 第2部）。', true),
+          row('スマホ通知', j.push, '使えます。各自が「オンにする」を押すと届きます。', 'データベースの接続を確認してください。', true),
           row('定期実行（CRON_SECRET）', j.cron, '入っています。', '入っていません。時間どおりの通知は、誰かがアプリを開いたときに作られます。', true),
           row('AIコメント案', j.ai, '使えます。', 'GEMINI_API_KEY が未設定です。', true),
         ]}</ul>`);
@@ -406,43 +423,19 @@
   };
 
   C.views.league = () => {
-    Q.mount(root, C.shell('league', h`${C.head('', '仲間の習慣', '参加者はニックネームだけで表示されます。順位は付けません。')}<div id="lg-box">${C.skel('lg-sk')}</div>`));
+    Q.mount(root, C.shell('league', h`${C.head('', '仲間の習慣', '参加者の名前を表示します。順位は付けません。')}<div id="lg-box">${C.skel('lg-sk')}</div>`));
     Q.get('/k/league').then(j => {
       const box = $('#lg-box'); if (!box) return;
       if (!j.ok) return Q.mount(box, C.empty('lock', '読み込めませんでした。'));
       const S = j.stats;
       Q.mount(box, h`<div class="grid2" style="grid-template-columns:repeat(3,1fr)"><div class="card"><p class="mute">参加</p><p class="num" style="font-size:30px">${S.members}<small>人</small></p></div><div class="card"><p class="mute">今週実行</p><p class="num" style="font-size:30px">${S.active}<small>人</small></p></div><div class="card"><p class="mute">今週の合計</p><p class="num" style="font-size:30px">${S.total}<small>件</small></p></div></div>
-        ${j.rows.length ? h`<div class="card" style="margin-top:14px;overflow-x:auto"><table class="tb"><thead><tr><th>ニックネーム</th><th>今週</th><th>連続</th><th>応援</th><th>直近8週</th></tr></thead><tbody>${j.rows.map(r => h`<tr><td>${r.handle}</td><td>${r.week}件</td><td>${r.streak}週</td><td>${r.cheers}</td><td><span class="trail">${r.trail.map(t => h`<i class="${t ? 'on' : ''}"></i>`)}</span></td></tr>`)}</tbody></table></div>` : C.empty('people', 'まだ参加者はいません。')}
+        ${j.rows.length ? h`<div class="card" style="margin-top:14px;overflow-x:auto"><table class="tb"><thead><tr><th>名前</th><th>今週</th><th>連続</th><th>応援</th><th>直近8週</th></tr></thead><tbody>${j.rows.map(r => h`<tr><td>${r.handle}</td><td>${r.week}件</td><td>${r.streak}週</td><td>${r.cheers}</td><td><span class="trail">${r.trail.map(t => h`<i class="${t ? 'on' : ''}"></i>`)}</span></td></tr>`)}</tbody></table></div>` : C.empty('people', 'まだ参加者はいません。')}
         ${S.quiet ? h`<p class="mute" style="margin-top:12px">今週まだ動いていない人が${S.quiet}人います。離脱リスク画面もご確認ください。</p>` : ''}`);
     });
   };
 
-  /* ===== 招待 ===== */
-  C.views.invites = () => {
-    Q.mount(root, C.shell('invites', h`${C.head('INVITE', '招待コード', '登録は招待制です。コードを発行して、本人に伝えてください。')}
-      <section class="card"><form id="iv-f" class="row wrap" style="align-items:flex-end"><label class="f" style="flex:1;min-width:140px"><span>プラン</span><select class="in" name="plan">${Object.keys(PL).map(k => h`<option value="${k}"${k === 'standard' ? raw(' selected') : ''}>${PL[k]}</option>`)}</select></label>
-        <label class="f" style="flex:2;min-width:180px"><span>メモ（宛名など・任意）</span><input class="in" name="note" maxlength="40"></label><button class="btn pri" type="submit">発行する</button></form><p id="iv-new" style="margin-top:14px"></p></section>
-      <div style="margin-top:18px">${C.skel('iv-list')}</div>`));
-    const f = $('#iv-f');
-    f.addEventListener('submit', e => {
-      e.preventDefault(); const b = $('button', f); Q.busy(b, true);
-      Q.post('/k/invites', { plan: f.elements.plan.value, note: f.elements.note.value }).then(j => {
-        Q.busy(b, false); if (!j.ok) return Q.toast(Q.errMsg(j), 'error');
-        Q.mount($('#iv-new'), h`<span class="mute">発行しました：</span> <span class="code">${j.code}</span> <button class="btn sm" data-do="copy" data-t="${j.code}">コピー</button>`); f.elements.note.value = ''; list();
-      });
-    });
-    const list = () => Q.get('/k/invites').then(j => {
-      const box = $('#iv-list'); if (!box || !j.ok) return;
-      Q.mount(box, j.invites.length ? h`<div class="card" style="overflow-x:auto"><table class="tb"><thead><tr><th>コード</th><th>プラン</th><th>メモ</th><th>状態</th><th></th></tr></thead><tbody>${j.invites.map(i => h`<tr><td class="code">${i.code}</td><td>${PL[i.plan]}</td><td>${i.note || ''}</td>
-        <td>${i.used_at ? h`<span class="tag mint">使用済 ${i.used_name || ''}</span>` : h`<span class="tag sun">未使用</span>`}</td>
-        <td style="white-space:nowrap">${i.used_at ? '' : h`<button class="btn sm ghost" data-do="copy" data-t="${i.code}">コピー</button><button class="btn sm ghost" data-do="delInvite" data-code="${i.code}" aria-label="削除">${raw(Q.ic.x)}</button>`}</td></tr>`)}</tbody></table></div>` : C.empty('ticket', 'まだ発行したコードはありません。'));
-    });
-    list();
-  };
-  C.acts.delInvite = el => { if (!confirm('このコードを無効にしますか？')) return; Q.del('/k/invites/' + el.dataset.code).then(() => C.views.invites()); };
-
   /* ===== 体験申込 ===== */
-  const AS = { new: '新規', contacted: '連絡済み', invited: '招待済み', closed: '完了' };
+  const AS = { new: '新規', contacted: '連絡済み', invited: '登録済み', closed: '完了' };
   C.views.apps = () => {
     Q.mount(root, C.shell('apps', h`${C.head('APPLICATIONS', '体験申込', 'アプリの申込フォームから届いた内容です。')}${C.skel('ap-box')}`));
     Q.get('/k/applications').then(j => {

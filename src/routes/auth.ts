@@ -3,14 +3,13 @@ import type { Env, User } from '../types'
 import { body, endSession, ipOf, startSession, str, currentUser } from '../lib/guard'
 import { hashPassword, verifyPassword } from '../lib/crypto'
 import { all, limit, one, run } from '../lib/db'
-import { nickname } from '../lib/names'
 import { PLANS } from '../lib/plans'
 import { verifyFirebaseIdToken } from '../lib/firebase'
 import { allowedEmails } from '../lib/members'
 
 export const auth = new Hono<Env>()
 const emailOk = (e: string) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(e) && e.length <= 254
-export const publicUser = (u: User) => ({ id: u.id, role: u.role, name: u.name, email: u.email, plan: u.plan, planLabel: PLANS[u.plan].label, handle: u.handle, onboarded: !!u.onboarded, google: !!u.google_sub })
+export const publicUser = (u: User) => ({ id: u.id, role: u.role, name: u.name, email: u.email, plan: u.plan, planLabel: PLANS[u.plan].label, handle: u.name, onboarded: !!u.onboarded, google: !!u.google_sub })
 
 // 画面に渡す公開設定。Firebaseのウェブ用設定は公開してよい値（秘密ではない）。3つそろったときだけ有効
 export const firebaseCfg = (e: any) => (e.FIREBASE_API_KEY && e.FIREBASE_AUTH_DOMAIN && e.FIREBASE_PROJECT_ID ? { apiKey: e.FIREBASE_API_KEY, authDomain: e.FIREBASE_AUTH_DOMAIN, projectId: e.FIREBASE_PROJECT_ID, ...(e.FIREBASE_APP_ID ? { appId: e.FIREBASE_APP_ID } : {}) } : null)
@@ -33,28 +32,6 @@ auth.post('/auth/login', async c => {
   if (u.role === 'client' && u.contract_status && u.contract_status !== 'active') return c.json({ ok: false, error: 'contract' }, 403)
   // コーチのGoogleメールが指定され、Googleログインも使えるときは、コーチはGoogleだけで入る（パスワードでは入れない）
   if (u.role === 'coach' && coachEmail(c.env) && firebaseCfg(c.env)) return c.json({ ok: false, error: 'coach_google' }, 403)
-  await startSession(c, u)
-  return c.json({ ok: true, user: publicUser(u) })
-})
-
-auth.post('/auth/register', async c => {
-  const b = await body(c), db = c.env.DB
-  const code = str(b.code, 20).toUpperCase(), name = str(b.name, 40), email = str(b.email, 254).toLowerCase(), pw = typeof b.password === 'string' ? b.password.slice(0, 200) : ''
-  if (!(await limit(db, `reg:ip:${ipOf(c)}`, 10, 3600))) return c.json({ ok: false, error: 'too_many' }, 429)
-  if (!name) return c.json({ ok: false, error: 'name' }, 422)
-  if (!emailOk(email)) return c.json({ ok: false, error: 'email' }, 422)
-  if (pw.length < 8) return c.json({ ok: false, error: 'password' }, 422)
-  const inv = await one<any>(db, 'SELECT * FROM invites WHERE code=?', code)
-  if (!inv || inv.used_by) return c.json({ ok: false, error: 'code' }, 422)
-  if (await one(db, 'SELECT id FROM users WHERE email=?', email)) return c.json({ ok: false, error: 'exists' }, 409)
-  const coach = await one<{ id: number }>(db, "SELECT id FROM users WHERE role='coach' ORDER BY id LIMIT 1")
-  const r = await run(db, 'INSERT INTO users (role,email,name,pass_hash,plan,coach_id,handle) VALUES (?,?,?,?,?,?,?)', 'client', email, name, await hashPassword(pw), inv.plan, coach?.id ?? null, null)
-  const id = r.meta.last_row_id
-  await run(db, 'UPDATE users SET handle=? WHERE id=?', nickname(id), id)
-  if (coach) await run(db, "INSERT INTO messages (user_id,sender_role,body,auto,is_read) VALUES (?,'coach',?,1,0)", id, `${name}さん、はじめまして。コーチの谷です。ここから、いつでも気軽にメッセージを送ってください。まずは「どんな自分になりたいか」を、ひとことで教えてもらえるとうれしいです。`)
-  const claimed = await run(db, 'UPDATE invites SET used_by=?, used_at=? WHERE code=? AND used_by IS NULL', id, new Date().toISOString(), code)
-  if (!claimed.meta.changes) { await run(db, 'DELETE FROM users WHERE id=?', id); return c.json({ ok: false, error: 'code' }, 422) }
-  const u = (await one<User>(db, 'SELECT * FROM users WHERE id=?', id))!
   await startSession(c, u)
   return c.json({ ok: true, user: publicUser(u) })
 })
@@ -123,7 +100,6 @@ auth.post('/auth/google', async c => {
     if (await one(db, 'SELECT id FROM users WHERE lower(email)=?', email)) return c.json({ ok: false, error: 'contract' }, 403)
     const coach = await one<{ id: number }>(db, "SELECT id FROM users WHERE role='coach' ORDER BY id LIMIT 1")
     const ins = await run(db, 'INSERT INTO users (role,email,name,pass_hash,plan,coach_id,google_sub) VALUES (?,?,?,?,?,?,?)', 'client', email, r.id.name || email.split('@')[0], await hashPassword(crypto.randomUUID() + crypto.randomUUID()), 'premium', coach?.id ?? null, sub)
-    await run(db, 'UPDATE users SET handle=? WHERE id=?', nickname(ins.meta.last_row_id), ins.meta.last_row_id)
     u = await one<User>(db, 'SELECT * FROM users WHERE id=?', ins.meta.last_row_id)
   }
   // 許可メールを、パスワードで先に登録していた場合は、Googleで本人確認できた時点でそのパスワードを無効にする

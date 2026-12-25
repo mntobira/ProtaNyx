@@ -10,6 +10,13 @@
   Q.get('/me').then(m => {
     if (!m.ok) return App.welcome('login');
     if (m.user.role === 'coach') { location.href = '/coach'; return; }
+    // ログイン中の人にも、開幕を1日1回（通知などから特定の画面を開いた時は、流さない）
+    if (Q.fx && Q.fx.opening && !Q.reduced && !location.hash) {
+      const day = new Date().toDateString(); let seen = true;
+      try { seen = localStorage.getItem('qop') === day; localStorage.setItem('qop', day); } catch (e) {}
+      if (!seen) Q.fx.opening();
+      try { sessionStorage.setItem('qtitle', '1'); } catch (e) {}
+    }
     App.start();
     if (Q.push) Q.push.sync('client');
   });

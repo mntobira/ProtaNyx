@@ -4,13 +4,20 @@ import { initializeApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, inMemoryPersistence, setPersistence } from 'firebase/auth'
 
 let auth = null
+// スマホのブラウザは、ボタンを押してすぐでないと別画面を開かせない。そのため準備は先に済ませておく
+const prepare = cfg => {
+  if (auth) return
+  auth = getAuth(initializeApp(cfg)); auth.languageCode = 'ja'
+  setPersistence(auth, inMemoryPersistence).catch(() => {})
+}
 window.QFB = {
+  prepare,
   /** Googleのポップアップでログインし、Firebaseの ID トークンを返す。失敗時は { error: コード } */
   async login(cfg) {
     try {
-      if (!auth) { auth = getAuth(initializeApp(cfg)); auth.languageCode = 'ja'; await setPersistence(auth, inMemoryPersistence) }
+      prepare(cfg)
       const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' })
-      const r = await signInWithPopup(auth, p)
+      const r = await signInWithPopup(auth, p) // ここより前で await しない
       const token = await r.user.getIdToken()
       await signOut(auth).catch(() => {})
       return { token }

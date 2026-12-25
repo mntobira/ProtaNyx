@@ -1,0 +1,32 @@
+-- 体験用の架空データを消す（@quest.demo のお客様と、そのひも付きデータ・体験用の招待コードと申込）。コーチは残す
+DELETE FROM reviews WHERE submission_id IN (SELECT id FROM submissions WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo'));
+DELETE FROM cheers WHERE from_user IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo') OR action_id IN (SELECT id FROM actions WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo'));
+DELETE FROM league_cheers WHERE from_user IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo') OR to_user IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM dm_messages WHERE from_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo') OR to_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+UPDATE slots SET booked_by=NULL WHERE booked_by IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM submissions WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM surveys WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM sent_surveys WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM ai_drafts WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM notices WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM actions WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM goal_items WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM goal_levels WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM nodes WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM weekly_notes WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM monthly_reports WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM messages WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM rescues WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM journal WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM payments WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM reminders WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM coach_kpt WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM kartes WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM push_subs WHERE user_id IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM slots WHERE booked_by IS NULL AND abs(strftime('%s',created_at) - strftime('%s',(SELECT created_at FROM invites WHERE code='DEMO-PREM'))) <= 10;
+DELETE FROM invites WHERE code IN ('DEMO-LITE','DEMO-STND','DEMO-PREM','DEMO-SOLO');
+UPDATE invites SET used_by=NULL WHERE used_by IN (SELECT id FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo');
+DELETE FROM applications WHERE email IN ('hina@example.com','daichi@example.com');
+DELETE FROM users WHERE role='client' AND lower(email) LIKE '%@quest.demo';
+-- 仲間への公開は「ニックネーム」での同意だったので、名前で表示する形に変わる今回は、いったん全員を非公開に戻して聞き直す
+UPDATE users SET share_goal=0, share_asked=0;

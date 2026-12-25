@@ -421,10 +421,10 @@ export async function qualityOf(db: any) {
   }
 }
 
-/* ---------- サイレントリーグ（匿名の習慣化ボード。ハンドル名だけ・文字のやりとりなし） ---------- */
+/* ---------- サイレントリーグ（習慣化ボード。全員分が見えるのはコーチだけ。お客様には本人の分だけ返す） ---------- */
 export async function leagueOf(db: any, viewer?: number) {
   const cur = weekStartOf(todayJ())
-  const members = await all<any>(db, "SELECT id, handle FROM users WHERE role='client' AND plan!='solo' AND league=1 AND handle IS NOT NULL")
+  const members = await all<any>(db, `SELECT id, name AS handle FROM users WHERE role='client' AND plan!='solo' AND league=1${viewer ? ' AND id=' + Number(viewer) : ''}`)
   const wk = await all<any>(db, "SELECT user_id u, week_start w, COUNT(*) n FROM actions WHERE status='approved' AND week_start>=? GROUP BY user_id, week_start", addDays(cur, -7 * 11))
   const by = new Map<number, Map<string, number>>()
   for (const r of wk) { if (!by.has(r.u)) by.set(r.u, new Map()); by.get(r.u)!.set(r.w, r.n) }

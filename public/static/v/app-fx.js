@@ -51,12 +51,13 @@
   /* ---- 開いたとき：目標の言葉が、ひとときだけ浮かぶ（セッションごとに1回。さわれば消える） ---- */
   const intro = () => {
     const S = App.S, box = $('#hm-map'); if (!S || !box || Q.reduced || !S.goal || (App.tourDue && App.tourDue())) return;
+    if ($('.op')) return void setTimeout(intro, 700); // 開幕の映像が終わってから
     const key = 'qintro:' + who(); if (window.sessionStorage.getItem(key)) return;
     if ($('.tour') || $('.sheet-wrap') || $('.newsea') || $('.ob')) return;
     try { window.sessionStorage.setItem(key, '1'); } catch (e) {}
     const o = document.createElement('div'); o.className = 'hm-intro'; o.setAttribute('aria-hidden', 'true');
-    o.innerHTML = '<small>あなたの航海</small><p>' + Q.esc(S.goal) + '</p>'; document.body.appendChild(o);
-    const t = setTimeout(() => o.remove(), 4600);
+    o.innerHTML = '<small>あなたの航海</small><p>' + Q.esc(S.goal) + '</p>'; document.body.appendChild(o); Q.fx.dream && Q.fx.dream(o);
+    const t = setTimeout(() => o.remove(), 5200);
     o.addEventListener('click', () => { clearTimeout(t); o.remove(); });
   };
 
@@ -66,7 +67,8 @@
     setTimeout(intro, 350);
     if (!App._fxDone || App._fxDone !== JSON.stringify([App.S.weekStart, (App.S.actions || []).filter(a => a.status === 'approved').length])) {
       App._fxDone = JSON.stringify([App.S.weekStart, (App.S.actions || []).filter(a => a.status === 'approved').length]);
-      weekCheck(); approvedCheck();
+      const later = () => ($('.op') ? setTimeout(later, 700) : (weekCheck(), approvedCheck()));
+      later();
     }
   };
   App.fx = { lightUp, newSea };
