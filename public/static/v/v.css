@@ -777,7 +777,6 @@ body.calm .fxflash { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .fxaur { display: none; } }
 
 /* ===== タイトル画面（その8）：幕開け・夜空・極光・ほたる・流れ星・文字の光 ===== */
-.t-cv { position: fixed; inset: 0; z-index: 1; pointer-events: none; animation: tcvin 2.6s ease .2s both; } @keyframes tcvin { from { opacity: 0; } }
 .welcome-wrap .full { position: relative; z-index: 2; }
 .t-wait { opacity: 0; } .t-wait * { animation: none !important; }
 /* 一文字ずつ、ぼやけた光から浮かぶ。そのあと、光がゆっくり波のように渡る */
@@ -886,7 +885,6 @@ body.is-demo:not(.hm) .app { min-height: calc(100dvh - var(--bar, 53px)); }
 @keyframes tourglow { 50% { box-shadow: 0 0 90px -6px rgba(255,130,100,.7), inset 0 0 50px rgba(255,90,150,.18); } }
 .tr-t { font-size: 28px; } .tr-b { color: #F6ECF6; }
 /* タイトル画面：題字を大きく、後ろを落ち着かせて読みやすく */
-.t-dream { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 .welcome-wrap .welcome { background: linear-gradient(180deg, rgba(10,8,32,.45), rgba(9,8,28,.82) 34%, rgba(9,8,28,.82)); }
 .welcome .brand.w-title { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .welcome .brand.w-title svg, .welcome .brand.w-title img { width: 76px; height: 76px; border-radius: 20px; filter: drop-shadow(0 0 22px rgba(255,100,150,.9)); animation: beat9 2.6s ease-in-out infinite; }
@@ -926,3 +924,42 @@ body.scrolled .top { background: var(--bg); }
 /* 開いた時：地図の目標の札の枠を、そっと光らせる（SVGの線なので iPhone でも出る） */
 .goalcard.note > rect { animation: goalnote 2.8s ease-in-out .2s; }
 @keyframes goalnote { 45% { stroke: #FFC2DB; stroke-width: 3px; stroke-opacity: 1; } }
+
+/* ===== 明け方の海：どの画面も同じ景色の上に、薄いガラスのように重ねる ===== */
+.sea-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
+.op.end { animation: opend .95s ease both; } @keyframes opend { to { opacity: 0; visibility: hidden; } }
+
+body.has-sea { background: transparent; }
+
+/* タイトル */
+.welcome-wrap .welcome { background: none; }
+.art-side, .art-side .art-over { background: none; }
+.sea-gap { height: clamp(64px, 13vh, 130px); margin: -8px 0; }
+.welcome .brand.w-title { margin-top: 6px; }
+.welcome .brand.w-title svg, .welcome .brand.w-title img { animation: none; filter: drop-shadow(0 0 14px rgba(255,170,200,.35)); }
+.w-name { color: #FFF6FA; text-shadow: 0 0 26px rgba(255,190,216,.35); font-weight: 600; }
+.welcome .h1, .art-side .art-t { font-weight: 700; letter-spacing: .1em; }
+.welcome-wrap .in { background: rgba(14,13,36,.55); border-color: rgba(255,224,236,.2); }
+.welcome-wrap .btn.pri { animation: none; box-shadow: 0 10px 30px -18px rgba(255,180,206,.8); }
+.welcome-wrap .art-side { border-right: 0; }
+.wsteps li { background: rgba(14,13,36,.3); }
+@media (min-width: 900px) {
+  .art-side .art-over { position: absolute; left: 0; right: 0; top: 0; bottom: auto; padding: 12vh 64px 0; }
+  .welcome-wrap .full { background: rgba(10,9,28,.34); border-left: 1px solid rgba(255,224,236,.1); max-width: none; min-height: 100vh; padding-left: max(44px, calc((100% - 412px) / 2)); padding-right: max(44px, calc((100% - 412px) / 2)); }
+  .sea-gap { display: none; }
+}
+@media (max-width: 899px) and (max-height: 700px) { .sea-gap { height: 44px; } .welcome .lead { display: none; } .welcome .brand.w-title svg, .welcome .brand.w-title img { width: 46px; height: 46px; } }
+@media (max-width: 899px) { .welcome .body { gap: 14px; } .welcome .h1, .welcome .h1.chs { font-size: clamp(25px, 7vw, 32px); } .w-name { font-size: clamp(44px, 12vw, 60px); } }
+
+/* ログイン後：チャットとメニュー */
+body.has-sea .top { background: linear-gradient(rgba(6,7,20,.85), rgba(6,7,20,0)); }
+body.has-sea .msg.them, body.has-sea .composer, body.has-sea .chat-head, body.has-sea .talk .card, body.has-sea .talk .lrow, body.has-sea .talk .cl-row { background: rgba(24,22,54,.46); border: 1px solid rgba(255,224,236,.14); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: none; }
+body.has-sea .msg.me { background: linear-gradient(135deg, rgba(255,205,224,.92), rgba(236,164,208,.88)); box-shadow: 0 8px 26px -18px rgba(255,190,220,.9); }
+body.has-sea .chat .day span { background: rgba(14,13,36,.4); border-color: rgba(255,224,236,.12); }
+body.has-sea .dock { background: rgba(9,9,26,.6); border-top-color: rgba(255,224,236,.12); }
+body.has-sea .sheet-wrap { background: rgba(5,6,18,.45); }
+body.has-sea .sheet { background: linear-gradient(180deg, rgba(14,15,40,.93), rgba(30,23,58,.93) 62%, rgba(92,58,88,.94)); box-shadow: 0 -24px 60px -20px rgba(0,0,0,.6), 0 0 0 1px rgba(255,224,236,.12); }
+body.has-sea .sheet::before { height: 1px; background: linear-gradient(90deg, transparent, rgba(255,232,236,.85), transparent); }
+body.has-sea .sheet .tile { background: rgba(255,240,248,.035); border-color: rgba(255,224,236,.15); }
+body.has-sea .sheet .tile .ic { color: #FFD3E2; }
+body.has-sea .talk .set-r.card { padding-left: 14px; padding-right: 14px; }

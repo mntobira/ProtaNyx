@@ -31,15 +31,6 @@
       let g = x.createRadialGradient(W / 2, H * 1.08, 0, W / 2, H * 1.08, Math.max(W, H) * .75);
       g.addColorStop(0, `rgba(255,80,110,${.34 + beat * .12})`); g.addColorStop(.45, 'rgba(190,50,160,.14)'); g.addColorStop(1, 'rgba(190,50,160,0)');
       x.fillStyle = g; x.fillRect(0, 0, W, H);
-      // 光の柱
-      x.save(); x.translate(W / 2, H * 1.05);
-      for (let i = 0; i < 7; i++) {
-        x.save(); x.rotate((i - 3) * .27 + Math.sin(t * .23 + i * 1.9) * .09);
-        const L = H * 1.2, a = .045 + .045 * Math.sin(t * .8 + i * 2.3);
-        g = x.createLinearGradient(0, 0, 0, -L); g.addColorStop(0, `rgba(255,190,150,${Math.max(0, a) * 2})`); g.addColorStop(1, 'rgba(255,190,220,0)');
-        x.fillStyle = g; x.beginPath(); x.moveTo(-6, 0); x.lineTo(-L * .07, -L); x.lineTo(L * .07, -L); x.lineTo(6, 0); x.fill(); x.restore();
-      }
-      x.restore();
       // 極光
       if (o.aurora !== false) AUR.forEach(([c, a, y, f, s], k) => {
         for (let i = 0; i <= W + 10; i += 10) {
