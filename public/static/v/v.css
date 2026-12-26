@@ -934,7 +934,9 @@ body.has-sea { background: transparent; }
 /* タイトル */
 .welcome-wrap .welcome { background: none; }
 .art-side, .art-side .art-over { background: none; }
-.sea-gap { height: clamp(64px, 13vh, 130px); margin: -8px 0; }
+.sea-gap { height: clamp(90px, 14vh, 160px); margin: -8px 0; }
+.sea-hint { text-align: center; font-size: 11px; letter-spacing: .12em; color: rgba(255,232,240,.78); margin: 8px 0 0; }
+@media (max-width: 899px) and (max-height: 700px) { .sea-hint { display: none; } }
 .welcome .brand.w-title { margin-top: 6px; }
 .welcome .brand.w-title svg, .welcome .brand.w-title img { animation: none; filter: drop-shadow(0 0 14px rgba(255,170,200,.35)); }
 .w-name { color: #FFF6FA; text-shadow: 0 0 26px rgba(255,190,216,.35); font-weight: 600; }

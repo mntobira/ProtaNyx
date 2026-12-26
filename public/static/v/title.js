@@ -11,7 +11,8 @@
     const play = () => { wrap.classList.add('t-wait'); window.scrollTo(0, 0); try { localStorage.setItem('qop', new Date().toDateString()); } catch (e) {} Q.fx.opening(stage); };
     if (!Q.fx.opening || Q.reduced) return;
     const foot = wrap.querySelector('.welcome > .body > .mute');
-    if (foot) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link op-again'; b.textContent = 'オープニングをもう一度見る'; b.addEventListener('click', play); foot.after(b); }
+    if (foot && Q.sea) { const p = document.createElement('p'); p.className = 'sea-hint'; p.textContent = '海・空・舟に、そっとふれてみてください'; foot.after(p); }
+    if (foot) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link op-again'; b.textContent = 'オープニングをもう一度見る'; b.addEventListener('click', play); (wrap.querySelector('.sea-hint') || foot).after(b); }
     if (opened) return;
     opened = true; let seen = false; try { seen = !!sessionStorage.getItem('qtitle'); sessionStorage.setItem('qtitle', '1'); } catch (e) {}
     if (!seen) play();
