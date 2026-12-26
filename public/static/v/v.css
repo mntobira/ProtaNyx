@@ -965,3 +965,6 @@ body.has-sea .sheet::before { height: 1px; background: linear-gradient(90deg, tr
 body.has-sea .sheet .tile { background: rgba(255,240,248,.035); border-color: rgba(255,224,236,.15); }
 body.has-sea .sheet .tile .ic { color: #FFD3E2; }
 body.has-sea .talk .set-r.card { padding-left: 14px; padding-right: 14px; }
+
+/* タイトル画面には花びらを出さない */
+body:has(.welcome-wrap) .fxmotes i.p { display: none; }

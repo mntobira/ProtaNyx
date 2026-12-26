@@ -162,10 +162,15 @@ coach.put('/clients/:id/contract', async c => {
   const st = b.status === 'paused' ? 'paused' : 'active', em = str(b.email, 254).toLowerCase()
   if (em && !/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(em)) return c.json({ ok: false, error: 'email' }, 422)
   if (em && await one(db, "SELECT id FROM users WHERE id!=? AND (lower(contract_email)=? OR lower(email)=?)", id, em, em)) return c.json({ ok: false, error: 'exists' }, 409)
-  // メールを変えたら、前の Google との紐づけは外す（別のGoogleアカウントで入り直せるように）
+  // メールを変えたら、前の Google との紐づけを外し、前の人のログイン・通知・カレンダー購読も切る
   const cur = await own(db, id)
-  const reset = (cur.contract_email || '') !== em ? ', google_sub=NULL' : ''
-  await run(db, `UPDATE users SET contract_status=?, contract_email=?${reset} WHERE id=?`, st, em || null, id)
+  const changed = String(cur.contract_email || cur.email).toLowerCase() !== (em || String(cur.email).toLowerCase())
+  await run(db, 'UPDATE users SET contract_status=?, contract_email=? WHERE id=?', st, em || null, id)
+  if (changed) {
+    // pass_hash を作り直すと、発行済みのログインがすべて無効になる
+    await run(db, 'UPDATE users SET google_sub=NULL, cal_token=NULL, pass_hash=? WHERE id=?', await hashPassword(crypto.randomUUID() + crypto.randomUUID()), id)
+    await run(db, 'DELETE FROM push_subs WHERE user_id=?', id)
+  }
   return c.json({ ok: true })
 })
 coach.put('/clients/:id/note-comment', async c => {

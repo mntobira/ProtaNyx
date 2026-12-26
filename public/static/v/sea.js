@@ -270,33 +270,6 @@ void main(){
       x.beginPath(); x.moveTo(bx - s, by - f); x.quadraticCurveTo(bx - s * .4, by - 2, bx, by); x.quadraticCurveTo(bx + s * .4, by - 2, bx + s, by - f); x.stroke();
     }
   };
-  /* くじら（開いて約8秒後、そのあと約34秒ごと）。潮を吹いて、尾を見せて潜る */
-  const whale = (x, W, hz, sec) => {
-    const since = sec - born - 8; if (since < 0) return;
-    const c = since % 34; if (c > 7) return;
-    const wx = ship.x > W / 2 ? range(W)[0] : range(W)[1], wy = hz + 30, s = W < 600 ? 1.35 : 1.8;
-    x.save(); x.translate(wx, wy); x.scale(s, s); x.fillStyle = '#0A0A20'; x.strokeStyle = 'rgba(255,218,226,.9)'; x.lineWidth = .8;
-    if (c < 3.4) {
-      const up = Math.sin(clamp(c / 3.4, 0, 1) * Math.PI);
-      x.beginPath(); x.moveTo(-34, 0); x.quadraticCurveTo(-8, -17 * up, 30, 0); x.fill(); x.stroke();
-      const sp = (c - .7) / 1.8;
-      if (sp > 0 && sp < 1) for (let i = 0; i < 26; i++) {
-        const a = (i % 13 - 6) / 6, q = clamp(sp * 1.4 - (i % 4) * .08, 0, 1);
-        x.fillStyle = `rgba(232,224,255,${.75 * (1 - q)})`;
-        x.beginPath(); x.arc(-14 + a * 17 * q, -12 * up - 34 * Math.sin(q * 2.2) * (1 - Math.abs(a) * .35), 1.1, 0, TAU); x.fill();
-      }
-    } else {
-      const q = (c - 3.4) / 3.6, up = Math.sin(clamp(q, 0, 1) * Math.PI);
-      x.beginPath(); x.rect(-60, -80, 120, 80); x.clip();
-      x.translate(0, 34 - 36 * up); x.rotate((q - .5) * .45);
-      x.beginPath(); x.moveTo(-4, 24); x.quadraticCurveTo(-2, 2, -5, -6); x.quadraticCurveTo(-13, -15, -27, -17); x.quadraticCurveTo(-12, -24, 0, -12); x.quadraticCurveTo(12, -24, 27, -17); x.quadraticCurveTo(13, -15, 5, -6); x.quadraticCurveTo(2, 2, 4, 24); x.fill(); x.stroke();
-    }
-    x.restore();
-    x.fillStyle = 'rgba(240,215,235,.4)';
-    for (let i = 0; i < 6; i++) { const l = 8 + i * 5; x.globalAlpha = .5 - i * .07; x.fillRect(wx - l + Math.sin(sec * 2 + i) * 3, wy + 1 + i * 2.4, l * 2, .7); }
-    x.globalAlpha = 1;
-  };
-
   const boat = (x, sec) => {
     const b = ship.box;
     ship.wake.forEach(w => { x.globalAlpha = .5 * (1 - w.a / 3); x.fillStyle = '#FFE4E6'; x.fillRect(w.x - w.l / 2 - w.a * 3, w.y + w.a * 2, w.l + w.a * 6, .8); });
@@ -371,7 +344,7 @@ void main(){
       g.addColorStop(0, '#04050F'); g.addColorStop(m * .6, '#1c1a45'); g.addColorStop(m, d > .5 ? '#b26c84' : '#5a3f68'); g.addColorStop(Math.min(1, m + .08), '#1b1638'); g.addColorStop(1, '#04050F');
       x.fillStyle = g; x.fillRect(0, 0, W, H);
     }
-    birds(x, W, hz, sec); whale(x, W, hz, sec); boat(x, sec); events(x);
+    birds(x, W, hz, sec); boat(x, sec); events(x);
   };
 
   /* いまの画面で、水平線と明るさをどこに置くか。タイトルは明るく、ログイン後は控えめ */

@@ -203,7 +203,7 @@
         <div class="set-r" id="push-row"></div></section>
       <div class="sec"><h2 class="h2">プライバシー</h2></div>
       <section class="card set">${row('進捗の公開', S.share ? '公開中です。名前・目標の要約・今週の取り組み分野のみ表示されます。' : '公開していません（初期設定）。', h`<button class="btn sm" data-do="shareSheet">${S.share ? '設定を変更' : '設定する'}</button>`)}
-        ${row('AIの利用について', App.AI_NOTE + '送信するのはコメント案の作成に必要な範囲の記録です。', '')}</section>
+        ${row('AIの利用について', App.AI_NOTE + 'コーチが分析や面談の準備に使うときは、名前・目標・ノート・アンケート・セッション記録・行動・チャットの抜粋もAI（Google Gemini）に送信されます。', '')}</section>
       <div class="sec"><h2 class="h2">プロフィール</h2></div>
       <section class="card set">${row('目標', '最終的な姿から今週の目標までを編集します。', h`<a class="btn sm" href="#/goals">開く</a>`)}
         ${row('テーマ（島）', '行動を分類するテーマの追加・名称変更を行います。', h`<button class="btn sm" data-do="editTree">編集</button>`)}

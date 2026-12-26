@@ -42,6 +42,8 @@ const listener = getRequestListener(async (req: Request) => {
   const proto = (req.headers.get('x-forwarded-proto') || '').split(',')[0].trim()
   let r = req
   if (proto === 'https') { const u = new URL(req.url); if (u.protocol !== 'https:') { u.protocol = 'https:'; r = new Request(u, req) } }
+  // cf-connecting-ip は Cloudflare が付ける値。Vercel では利用者が自由に書けるので捨てる（回数制限のすり抜けを防ぐ）
+  if (r.headers.has('cf-connecting-ip')) { const h = new Headers(r.headers); h.delete('cf-connecting-ip'); r = new Request(r, { headers: h }) }
   const p = new URL(r.url).pathname
   // 公開先の状態の確認用。設定の有無だけを返す（値は返さない）
   if (p === '/api/health') {

@@ -38,7 +38,7 @@ app.get('/cal/:file', async c => {
   const t = c.req.param('file').replace(/\.ics$/, ''), db = c.env.DB
   if (!/^[a-z0-9]{16,40}$/.test(t)) return c.notFound()
   if (!(await limit(db, `cal:${ipOf(c)}`, 120, 3600))) return c.text('too many', 429)
-  const u = await one<any>(db, "SELECT id,name,next_session_at,meet_url FROM users WHERE cal_token=? AND role='client'", t)
+  const u = await one<any>(db, "SELECT id,name,next_session_at,meet_url FROM users WHERE cal_token=? AND role='client' AND (contract_status IS NULL OR contract_status='active')", t)
   if (!u) return c.notFound()
   const today = todayJ(), mark: Record<string, string> = { approved: '✓ ', submitted: '… ', returned: '! ', planned: '' }
   const acts = await all<any>(db, 'SELECT id,title,minutes,place,scheduled_at,status FROM actions WHERE user_id=? AND scheduled_at>=? AND scheduled_at<? ORDER BY scheduled_at', u.id, addDays(today, -14) + 'T00:00', addDays(today, 45) + 'T00:00')

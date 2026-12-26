@@ -93,9 +93,9 @@
     Q.cfg().then(j => { if (j && j.firebase) gsetup(j.firebase); });
     const wide = innerWidth >= 900;
     const steps = h`<ol class="wsteps" aria-label="使い方の流れ"><li><b>1</b><span>なりたい姿を決める</span></li><li><b>2</b><span>テーマの島に分ける</span></li><li><b>3</b><span>毎週の行動にする</span></li></ol>`;
-    Q.mount(root, h`<div class="welcome-wrap"><div class="art-side">${wide ? h`<div class="art-over"><p class="art-k">ProtaNyx</p><p class="art-t">目標を<br>一枚の<span>航海図</span>に。</p>${steps}</div>` : ''}</div>
+    Q.mount(root, h`<div class="welcome-wrap"><div class="art-side">${wide ? h`<div class="art-over"><p class="art-t">目標を<br>一枚の<span>航海図</span>に。</p>${steps}</div>` : ''}</div>
       <div class="full welcome">
-        <div class="brand w-title">${raw(Q.art.logo())}<p class="w-name">ProtaNyx</p><small>コーチングアプリ</small></div>
+        <div class="brand w-title"><small>コーチングアプリ</small></div>
         <div class="body"><div><h1 class="h1">目標から、<br><span class="hl">今週の一歩</span>まで。</h1>
           <p class="lead">なりたい姿を、毎週の小さな一歩にします。</p></div>
           <div class="sea-gap"></div>
