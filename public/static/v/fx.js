@@ -162,7 +162,7 @@
 
   /* ---- 夜空（全ページの背景に、流れ星を少し） ---- */
   const calm = /^\/coach/.test(location.pathname); if (calm && document.body) document.body.classList.add('calm');
-  const go = () => { fx.sky(document.body, 3, true); fx.motes(document.body, calm ? 6 : 34, true); if (!calm && !Q.reduced) { const a = document.createElement('div'); a.className = 'fxaur'; a.setAttribute('aria-hidden', 'true'); a.innerHTML = '<i></i><i></i><i></i>'; document.body.appendChild(a); } };
+  const go = () => { if (!calm) return fx.motes(document.body, 7, true); fx.sky(document.body, 3, true); fx.motes(document.body, 6, true); if (!calm && !Q.reduced) { const a = document.createElement('div'); a.className = 'fxaur'; a.setAttribute('aria-hidden', 'true'); a.innerHTML = '<i></i><i></i><i></i>'; document.body.appendChild(a); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
   /* ---- 画面に出てきたものを、見える位置に来たら順にふわっと見せる／数字を数え上げる ---- */
   (function () {

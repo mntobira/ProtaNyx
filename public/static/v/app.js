@@ -84,11 +84,6 @@
   Q.authLost = () => { if (App.S) { App.S = null; Q.closeSheets(); App.welcome('login'); Q.toast('ログインの有効期限が切れました', 'error'); } };
 
   /* ============ ログイン / 申込 ============ */
-  const DEMO_NODES = [{ id: 0, kind: 'goal', title: '', stars: 7 }, { id: 1, kind: 'branch', title: '発信', stars: 4 }, { id: 2, kind: 'branch', title: '人との関係', stars: 3 }, { id: 3, kind: 'branch', title: '仕組みづくり', stars: 0 }];
-  const demoMap = wide => {
-    const W = wide ? Math.round(innerWidth * (1.25 / 2.25)) : 400, H = wide ? innerHeight : 380;
-    return Q.map.render({ goal: 'なりたい姿をここに描く', nodes: DEMO_NODES, acts: [{ node_id: 1, status: 'planned' }, { node_id: 2, status: 'submitted' }, { node_id: 3, status: 'planned' }], W, H, bare: true, safeB: wide ? 300 : 0, interactive: false });
-  };
   App.welcome = () => {
     document.body.classList.remove('hm');
     const form = h`<form id="w-f" class="stack" novalidate>
@@ -96,13 +91,14 @@
       <label class="f"><span>パスワード</span><input class="in" name="pw" type="password" autocomplete="current-password" required></label>
       <p class="err" id="w-err"></p><button class="btn pri block" type="submit">ログイン</button></form><div id="w-g" class="w-g" hidden><p class="or"><span>または</span></p><button class="btn gbtn block" type="button" data-do="gsign"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>Googleでログイン</span></button><p class="mute" style="text-align:center">登録されたGoogleアカウントだけ入れます。</p><p class="err" id="w-gerr" role="alert"></p></div>`;
     Q.cfg().then(j => { if (j && j.firebase) gsetup(j.firebase); });
-    const wide = innerWidth >= 900, map = demoMap(wide);
+    const wide = innerWidth >= 900;
     const steps = h`<ol class="wsteps" aria-label="使い方の流れ"><li><b>1</b><span>なりたい姿を決める</span></li><li><b>2</b><span>テーマの島に分ける</span></li><li><b>3</b><span>毎週の行動にする</span></li></ol>`;
-    Q.mount(root, h`<div class="welcome-wrap"><div class="art-side" aria-hidden="false">${wide ? h`<div class="mapcard art">${raw(map)}</div><div class="art-over"><p class="art-k">ProtaNyx</p><p class="art-t">目標を<br>一枚の<span>航海図</span>に。</p>${steps}</div>` : ''}</div>
-      <div class="full welcome">${wide ? '' : h`<div class="welcome-hero"><div class="mapcard art">${raw(map)}</div></div>`}
+    Q.mount(root, h`<div class="welcome-wrap"><div class="art-side">${wide ? h`<div class="art-over"><p class="art-k">ProtaNyx</p><p class="art-t">目標を<br>一枚の<span>航海図</span>に。</p>${steps}</div>` : ''}</div>
+      <div class="full welcome">
         <div class="brand w-title">${raw(Q.art.logo())}<p class="w-name">ProtaNyx</p><small>コーチングアプリ</small></div>
         <div class="body"><div><h1 class="h1">目標から、<br><span class="hl">今週の一歩</span>まで。</h1>
           <p class="lead">なりたい姿を、毎週の小さな一歩にします。</p></div>
+          <div class="sea-gap" aria-hidden="true"></div>
           ${form}
           <p class="mute" style="text-align:center">参加を希望する方は <button class="link" data-do="apply">こちらから申し込む</button></p></div></div></div>`);
     const f = $('#w-f'), err = $('#w-err');
