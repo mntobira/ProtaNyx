@@ -245,7 +245,7 @@
       Q.busy(btn, true);
       Q.post('/c/actions/' + id + '/submit', { text: t, url: u, image: img }).then(j => {
         if (!j.ok) { Q.busy(btn, false); err.textContent = Q.errMsg(j, { url: 'URLの形式を確認してください', image: '写真を処理できませんでした', empty: 'どれか1つ入れてください', state: 'すでに提出済みです' }); return; }
-        const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top); Q.fx.flash(r.left + r.width / 2, r.top); setTimeout(() => Q.fx.lanterns(4), 1500);
+        const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top); Q.fx.flash(r.left + r.width / 2, r.top); setTimeout(() => Q.fx.lanterns(4), 1500); if (Q.sea) Q.sea.celebrate();
         const sh = $('.sheet');
         Q.mount(sh, h`<div class="sheet-h"><h3>提出しました</h3>${X()}</div>${raw(Q.fx ? Q.fx.sea('島に着きました') : '')}<p class="lead">状態は「確認待ち」です。コーチが確認して、承認または差し戻しをします。結果はホームと通知でお知らせします。</p><button class="btn pri block" style="margin-top:18px" data-do="closeSheet">閉じる</button>`);
         $('[data-x]', sh).onclick = Q.closeSheets; if (Q.fx && Q.fx.arrive) Q.fx.arrive(sh); App.reload();
@@ -324,7 +324,7 @@
         Q.post('/c/actions', { title: v, minutes: st.min, place: st.place, scheduled_at: when, node_id: st.node, goal_id: st.goal || null, pass }).then(j => {
           Q.busy(btn, false);
           if (!j.ok) { if (j.judge) showJudge(j.judge); err.textContent = Q.errMsg(j, { vague: '「何をするか」が分かる書き方にしてください', when: '2週間以内の未来の日時を選んでください', too_many: '1週間の行動は7件までです', place: '場所を選んでください', title: 'やることを書いてください' }); return; }
-          const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top); Q.fx.flash(r.left + r.width / 2, r.top); setTimeout(() => Q.fx.lanterns(4), 1500);
+          const r = btn.getBoundingClientRect(); Q.burst(r.left + r.width / 2, r.top); Q.fx.flash(r.left + r.width / 2, r.top); setTimeout(() => Q.fx.lanterns(4), 1500); if (Q.sea) Q.sea.celebrate();
           Q.mount($('.sheet'), h`<div class="sheet-h"><h3>出航しました</h3>${X()}</div>
           ${raw(Q.fx.sea('いってらっしゃい'))}
           <div class="card sun"><p style="font-size:16px;font-weight:700">${v}</p><p class="mute" style="margin-top:6px">${Q.at(when)}・${st.min}分・${st.place}</p></div>

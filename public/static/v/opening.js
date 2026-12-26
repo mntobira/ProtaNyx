@@ -62,7 +62,7 @@
     let t = 0, last = 0;
     const frame = now => {
       raf = requestAnimationFrame(frame);
-      t += last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
+      t += last ? Math.min(.25, (now - last) / 1000) : 0; /* 重い端末でも長引かせない */ last = now;
       const goal = Q.sea.target(H), k = ease(span(t, .7, 3.2));
       Q.sea.draw(x, W, H, goal.hz, k * goal.d, Q.sea.now());
       silk(t); star(t); x.globalAlpha = 1;

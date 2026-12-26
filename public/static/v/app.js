@@ -98,7 +98,7 @@
         <div class="brand w-title">${raw(Q.art.logo())}<p class="w-name">ProtaNyx</p><small>コーチングアプリ</small></div>
         <div class="body"><div><h1 class="h1">目標から、<br><span class="hl">今週の一歩</span>まで。</h1>
           <p class="lead">なりたい姿を、毎週の小さな一歩にします。</p></div>
-          <div class="sea-gap" aria-hidden="true"></div>
+          <div class="sea-gap"></div>
           ${form}
           <p class="mute" style="text-align:center">参加を希望する方は <button class="link" data-do="apply">こちらから申し込む</button></p></div></div></div>`);
     const f = $('#w-f'), err = $('#w-err');
